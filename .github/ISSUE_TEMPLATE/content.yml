@@ -1,0 +1,20 @@
+name: Suggest a phrase or correction
+description: Add, correct or remove phrases, job guides, credentials or posting terms
+labels: [content]
+body:
+  - type: markdown
+    attributes:
+      value: Please leave out client details, real resumes and anything confidential.
+  - type: input
+    id: where
+    attributes:
+      label: Which job guide, phrase or page is this about?
+      placeholder: Environmental health specialist
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: What should change, and why?
+    validations:
+      required: true

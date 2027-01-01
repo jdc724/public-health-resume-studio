@@ -1,0 +1,66 @@
+/* generated guide pages; loads after app.css */
+.hero {
+  background: var(--stage);
+  color: #fff;
+  padding: 20px var(--side) 44px;
+  --acc: #fff;
+}
+.hero,
+.doc {
+  --side: max(16px, 4vw, (100% - 1000px) / 2);
+}
+.hero h1 {
+  font-size: clamp(32px, 5vw, 50px);
+  font-weight: 800;
+  margin-top: 18px;
+}
+.hero p {
+  font-size: 18px;
+  max-width: none;
+  margin-top: 14px;
+}
+.crumbs ol {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  font-size: 15px;
+}
+.crumbs li + li::before {
+  content: '/';
+  margin-inline-end: 8px;
+}
+.crumbs a {
+  color: #fff;
+  display: inline-block;
+  padding: 6px 0;
+}
+.doc {
+  padding: 36px var(--side) 64px;
+}
+.doc > * + * {
+  margin-top: 18px;
+}
+.doc h2 {
+  font-size: 28px;
+  margin-top: 44px;
+}
+.doc h3 {
+  margin-top: 18px;
+}
+.doc .paper {
+  border: 1px solid var(--edge);
+}
+.cta {
+  display: inline-block;
+  background: #fff;
+  color: #1d2b57;
+  font-weight: 700;
+  padding: 12px 20px;
+  border-radius: 6px;
+  text-decoration: none;
+  margin-top: 20px;
+}
+.cta:hover {
+  text-decoration: underline;
+}

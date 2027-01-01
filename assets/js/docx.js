@@ -1,0 +1,182 @@
+'use strict';
+// Writes an accessible Word file: real headings, real lists, named links, language and title.
+const Docx = (() => {
+  const enc = new TextEncoder();
+  const x = (s) =>
+    String(s)
+      .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '')
+      .replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+  /* ---------- a minimal zip file ---------- */
+  const TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
+    for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
+    return n >>> 0;
+  });
+  const crc = (bytes) => {
+    let c = 0xffffffff;
+    for (const b of bytes) c = TABLE[(c ^ b) & 255] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  function zip(files) {
+    const parts = [];
+    const index = [];
+    let at = 0;
+    const record = (size, write) => {
+      const v = new DataView(new ArrayBuffer(size));
+      write(v);
+      return new Uint8Array(v.buffer);
+    };
+    for (const [name, body] of files) {
+      const n = enc.encode(name);
+      const data = enc.encode(body);
+      const sum = crc(data);
+      const common = (v, o) => {
+        v.setUint16(o, 20, true);
+        v.setUint16(o + 2, 0x0800, true);
+        v.setUint16(o + 8, 0x21, true); // 1 January 1980, so equal answers give equal files
+        v.setUint32(o + 10, sum, true);
+        v.setUint32(o + 14, data.length, true);
+        v.setUint32(o + 18, data.length, true);
+        v.setUint16(o + 22, n.length, true);
+      };
+      const start = at;
+      const head = record(30, (v) => (v.setUint32(0, 0x04034b50, true), common(v, 4)));
+      parts.push(head, n, data);
+      at += 30 + n.length + data.length;
+      index.push(
+        record(
+          46,
+          (v) => (
+            v.setUint32(0, 0x02014b50, true),
+            v.setUint16(4, 20, true),
+            common(v, 6),
+            v.setUint32(42, start, true)
+          ),
+        ),
+        n,
+      );
+    }
+    const size = index.reduce((s, b) => s + b.length, 0);
+    const end = record(22, (v) => {
+      v.setUint32(0, 0x06054b50, true);
+      v.setUint16(8, files.length, true);
+      v.setUint16(10, files.length, true);
+      v.setUint32(12, size, true);
+      v.setUint32(16, at, true);
+    });
+    return new Blob([...parts, ...index, end], {
+      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    });
+  }
+
+  /* ---------- document parts ---------- */
+  const W =
+    'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+  const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  const run = (t, pr = '') =>
+    `<w:r>${pr ? `<w:rPr>${pr}</w:rPr>` : ''}<w:t xml:space="preserve">${x(t)}</w:t></w:r>`;
+  const runs = (list, pr = '') =>
+    list.map((r) => run(r.t, pr + (r.kind === 'blank' ? '<w:highlight w:val="yellow"/>' : ''))).join('');
+  const para = (style, inner) => `<w:p><w:pPr><w:pStyle w:val="${style}"/></w:pPr>${inner}</w:p>`;
+
+  // Sizes are half points, spacing is twentieths of a point.
+  function styles({ look, size, color, width }) {
+    const line = Math.round(look.lead * 200);
+    const name = look.name * 2;
+    const h = Math.round(look.h * (size / 11) * 2);
+    const center = look.center ? '<w:jc w:val="center"/>' : '';
+    const rule = look.rule
+      ? `<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="2" w:color="${color}"/></w:pBdr>`
+      : '';
+    return `${HEAD}<w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Calibri" w:cs="Calibri"/><w:sz w:val="${size * 2}"/><w:szCs w:val="${size * 2}"/><w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="${line}" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>
+<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>
+<w:style w:type="character" w:default="1" w:styleId="DefaultParagraphFont"><w:name w:val="Default Paragraph Font"/></w:style>
+<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:after="60" w:line="240" w:lineRule="auto"/>${center}<w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:color w:val="${color}"/><w:sz w:val="${name}"/><w:szCs w:val="${name}"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:customStyle="1" w:styleId="Contact"><w:name w:val="Contact"/><w:basedOn w:val="Normal"/><w:qFormat/>${center ? `<w:pPr>${center}</w:pPr>` : ''}</w:style>
+<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/>${rule}<w:spacing w:before="${look.gap * 20}" w:after="80" w:line="240" w:lineRule="auto"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:color w:val="${color}"/><w:sz w:val="${h}"/><w:szCs w:val="${h}"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:outlineLvl w:val="2"/></w:pPr><w:rPr><w:b/></w:rPr></w:style>
+<w:style w:type="paragraph" w:customStyle="1" w:styleId="Employer"><w:name w:val="Employer and dates"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:tabs><w:tab w:val="right" w:pos="${width}"/></w:tabs></w:pPr></w:style>
+<w:style w:type="paragraph" w:styleId="ListBullet"><w:name w:val="List Bullet"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr><w:spacing w:after="30"/></w:pPr></w:style>
+<w:style w:type="paragraph" w:styleId="Footer"><w:name w:val="footer"/><w:basedOn w:val="Normal"/><w:pPr><w:tabs><w:tab w:val="right" w:pos="${width}"/></w:tabs></w:pPr><w:rPr><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr></w:style>
+<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/><w:rPr><w:color w:val="0B4F9E"/><w:u w:val="single"/></w:rPr></w:style></w:styles>`;
+  }
+  const NUMBERING = `${HEAD}<w:numbering ${W}><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="hybridMultilevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:pStyle w:val="ListBullet"/><w:lvlText w:val="•"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="300" w:hanging="260"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`;
+
+  function make(doc) {
+    const { look } = doc;
+    const color = look.color.slice(1).toUpperCase();
+    const [pw, ph] = doc.paper.map((n) => Math.round(n * 20));
+    const margin = look.margin * 20;
+    const width = pw - 2 * margin;
+    const links = [];
+    const link = (c) => {
+      links.push(c.url);
+      return `<w:hyperlink r:id="link${links.length}" w:tooltip="${x(c.about)}"><w:r><w:rPr><w:rStyle w:val="Hyperlink"/></w:rPr><w:t>${x(c.t)}</w:t></w:r></w:hyperlink>`;
+    };
+    const body = [
+      para('Heading1', runs(doc.name) + (doc.creds ? run(`, ${doc.creds}`, '<w:b w:val="0"/>') : '')),
+    ];
+    if (doc.contact.length)
+      body.push(para('Contact', doc.contact.map((c) => (c.url ? link(c) : run(c.t))).join(run('  |  '))));
+    for (const s of doc.sections) {
+      body.push(para('Heading2', run(s.h)));
+      for (const p of s.paras ?? []) body.push(para('Normal', runs(p)));
+      (s.entries ?? []).forEach((e, i) => {
+        const gap = i ? `<w:spacing w:before="${Math.round(look.gap * 12)}"/>` : '';
+        body.push(`<w:p><w:pPr><w:pStyle w:val="Heading3"/>${gap}</w:pPr>${runs(e.title)}</w:p>`);
+        if (e.org.length || e.dates)
+          body.push(
+            para(
+              'Employer',
+              runs(e.org) + (e.dates ? `${e.org.length ? '<w:r><w:tab/></w:r>' : ''}${run(e.dates)}` : ''),
+            ),
+          );
+        if (e.note.length) body.push(para('Normal', runs(e.note)));
+        for (const b of e.bullets) body.push(para('ListBullet', runs(b)));
+      });
+      for (const g of s.groups ?? [])
+        body.push(para('Normal', (g.k ? run(`${g.k}: `, '<w:b/>') : '') + runs(g.v)));
+      for (const i of s.items ?? []) body.push(para('ListBullet', runs(i)));
+    }
+    const field = (code) =>
+      `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ${code} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`;
+    const type = (p, t) =>
+      `<Override PartName="${p}" ContentType="application/vnd.openxmlformats-${t}+xml"/>`;
+    const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
+    const wml = 'officedocument.wordprocessingml.';
+    return zip([
+      [
+        '[Content_Types].xml',
+        `${HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${type('/word/document.xml', `${wml}document.main`)}${type('/word/styles.xml', `${wml}styles`)}${type('/word/numbering.xml', `${wml}numbering`)}${type('/word/settings.xml', `${wml}settings`)}${type('/word/footer1.xml', `${wml}footer`)}${type('/word/footer2.xml', `${wml}footer`)}${type('/docProps/core.xml', 'package.core-properties')}</Types>`,
+      ],
+      [
+        '_rels/.rels',
+        `${HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`,
+      ],
+      [
+        'docProps/core.xml',
+        `${HEAD}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${x(doc.title)}</dc:title>${doc.author ? `<dc:creator>${x(doc.author)}</dc:creator>` : ''}<dc:language>en-US</dc:language></cp:coreProperties>`,
+      ],
+      [
+        'word/document.xml',
+        `${HEAD}<w:document ${W}><w:body>${body.join('')}<w:sectPr><w:footerReference w:type="default" r:id="footer"/><w:footerReference w:type="first" r:id="blank"/><w:pgSz w:w="${pw}" w:h="${ph}"/><w:pgMar w:top="${margin}" w:right="${margin}" w:bottom="${margin}" w:left="${margin}" w:header="500" w:footer="480" w:gutter="0"/><w:titlePg/></w:sectPr></w:body></w:document>`,
+      ],
+      ['word/styles.xml', styles({ look, size: look.size, color, width })],
+      ['word/numbering.xml', NUMBERING],
+      [
+        'word/settings.xml',
+        `${HEAD}<w:settings ${W}><w:defaultTabStop w:val="720"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`,
+      ],
+      [
+        'word/footer1.xml',
+        `${HEAD}<w:ftr ${W}>${para('Footer', `${run(doc.title)}<w:r><w:tab/></w:r>${run('Page ')}${field('PAGE')}${run(' of ')}${field('NUMPAGES')}`)}</w:ftr>`,
+      ],
+      ['word/footer2.xml', `${HEAD}<w:ftr ${W}>${para('Footer', '')}</w:ftr>`],
+      [
+        'word/_rels/document.xml.rels',
+        `${HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="styles" Type="${REL}styles" Target="styles.xml"/><Relationship Id="numbering" Type="${REL}numbering" Target="numbering.xml"/><Relationship Id="settings" Type="${REL}settings" Target="settings.xml"/><Relationship Id="footer" Type="${REL}footer" Target="footer1.xml"/><Relationship Id="blank" Type="${REL}footer" Target="footer2.xml"/>${links.map((u, i) => `<Relationship Id="link${i + 1}" Type="${REL}hyperlink" Target="${x(u)}" TargetMode="External"/>`).join('')}</Relationships>`,
+      ],
+    ]);
+  }
+  return { make };
+})();
