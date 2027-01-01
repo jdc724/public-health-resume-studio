@@ -6,6 +6,8 @@
 
 Build accessible, professional resumes for public health jobs.
 
+**[Open the resume studio](https://jdc724.github.io/public-health-resume-studio/)** · [Job guides](https://jdc724.github.io/public-health-resume-studio/roles/) · [Guide to accessible resumes](https://jdc724.github.io/public-health-resume-studio/guide/)
+
 ![The builder. A form for a nurse's current job is beside a live preview of the finished resume.](assets/img/screenshot-build.png)
 
 ## What it does
@@ -23,7 +25,7 @@ Build accessible, professional resumes for public health jobs.
 
 ## Run it
 
-The site is plain HTML, CSS and JavaScript with no framework and no outside requests. You need [Node.js](https://nodejs.org/) 20 or later to run it on your computer.
+There is nothing to install: use the [live site](https://jdc724.github.io/public-health-resume-studio/). To run your own copy, you need [Node.js](https://nodejs.org/) 20 or later. The site is plain HTML, CSS and JavaScript with no framework and no outside requests.
 
 ```sh
 npm install
