@@ -14,6 +14,28 @@
   font-display: swap;
   unicode-range: U+0100-02BA, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20C0;
 }
+@font-face {
+  font-family: 'Source Serif';
+  src: url('../fonts/SourceSerif4-400.ttf') format('truetype');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Source Serif';
+  src: url('../fonts/SourceSerif4-700.ttf') format('truetype');
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Atkinson';
+  src: url('../fonts/AtkinsonHyperlegibleNext-400.ttf') format('truetype');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Atkinson';
+  src: url('../fonts/AtkinsonHyperlegibleNext-700.ttf') format('truetype');
+  font-weight: 700;
+  font-display: swap;
+}
 :root {
   color-scheme: light dark;
   --bg: light-dark(#fff, #0f1320);
@@ -262,20 +284,69 @@ header nav a[aria-current] {
 }
 /* the resume on paper: always dark ink on white, like the printed page */
 .paper {
+  --pad: clamp(20px, 3.4vw, 48px);
   background: #fff;
   color: #1c1c21;
-  padding: clamp(20px, 3.4vw, 48px);
-  line-height: 1.45;
+  padding: var(--pad);
+  line-height: var(--lead);
   position: relative;
   --acc: #0b4f9e;
   overflow-wrap: anywhere;
 }
+.t-serif {
+  font-family: 'Source Serif', Georgia, serif;
+}
+.t-clear {
+  font-family: 'Atkinson', Arial, sans-serif;
+}
 .paper .r-name {
-  font-size: 30px;
+  font-size: calc(var(--name) * 1em);
+  line-height: 1.15;
+  font-weight: 700;
   color: var(--tint);
 }
 .paper .r-name span {
   font-weight: 400;
+}
+.mid .r-head {
+  text-align: center;
+}
+.mid .r-contact {
+  justify-content: center;
+}
+/* headers */
+.hd-band .r-head,
+.hd-tint .r-head {
+  margin: calc(var(--pad) * -1) calc(var(--pad) * -1) 0;
+  padding: calc(var(--pad) * 0.75) var(--pad);
+  background: var(--pale);
+}
+.hd-band .r-head {
+  --acc: #fff;
+  background: var(--tint);
+  color: #fff;
+}
+.hd-band .r-name {
+  color: #fff;
+}
+.hd-strip::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 0.9em;
+  background: var(--tint);
+}
+.hd-double .r-head {
+  border-block: 4px double var(--tint);
+  padding-block: 0.7em;
+}
+.hd-rule .r-head {
+  border-bottom: 0.18em solid var(--tint);
+  padding-bottom: 0.7em;
+}
+.hd-side .r-head {
+  border-inline-start: 0.4em solid var(--tint);
+  padding-inline-start: 0.9em;
 }
 .r-contact {
   display: flex;
@@ -283,10 +354,62 @@ header nav a[aria-current] {
   gap: 2px 22px;
   margin: 6px 0 0;
 }
+/* section headings */
 .paper .r-h {
   color: var(--tint);
-  font-size: 1.2em;
-  margin: 1.1em 0 6px;
+  font-size: calc(var(--h) * 1em);
+  font-weight: 700;
+  line-height: 1.3;
+  margin: calc(var(--gap) * 1em) 0 0.35em;
+}
+.mid-sec .r-h {
+  text-align: center;
+}
+.sc-under .r-h {
+  border-bottom: 1px solid var(--tint);
+}
+.sc-over .r-h {
+  border-top: 2px solid var(--tint);
+  padding-top: 0.25em;
+}
+.sc-both .r-h {
+  border-block: 1px solid var(--tint);
+  padding-block: 0.1em;
+}
+.sc-thick .r-h {
+  border-bottom: 0.17em solid var(--tint);
+}
+.sc-short .r-h::after {
+  content: '';
+  display: block;
+  width: 3em;
+  height: 0.22em;
+  background: var(--tint);
+}
+.sc-side .r-h {
+  border-inline-start: 0.35em solid var(--tint);
+  padding-inline-start: 0.55em;
+  line-height: 1.15;
+}
+.sc-solid .r-h,
+.sc-tint .r-h {
+  background: var(--pale);
+  padding: 0.2em 0.6em;
+}
+.sc-solid .r-h {
+  background: var(--tint);
+  color: #fff;
+}
+.sc-flank .r-h {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+}
+.sc-flank .r-h::before,
+.sc-flank .r-h::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--tint);
 }
 .r-entry + .r-entry {
   margin-top: 12px;
@@ -304,6 +427,9 @@ header nav a[aria-current] {
 .r-top .r-dates {
   grid-area: 1/2;
 }
+.r-top .r-org {
+  grid-column: 1/-1;
+}
 .r-list {
   list-style: disc;
   padding-inline-start: 20px;
@@ -311,33 +437,106 @@ header nav a[aria-current] {
 .r-list li {
   padding: 1px 0;
 }
-.p-classic .r-name {
-  text-align: center;
-  font-size: 27px;
-}
-.p-classic .r-contact {
-  justify-content: center;
-}
-.p-classic .r-h,
-.p-compact .r-h {
-  border-bottom: 1px solid var(--tint);
-}
-.p-compact {
-  line-height: 1.34;
-}
-.p-compact .r-name {
-  font-size: 23px;
-}
-.p-compact .r-h {
-  font-size: 1.1em;
-  margin-top: 0.7em;
-}
 .blank {
   background: #ffe48f;
   color: #3d2a00;
   padding: 1px 3px;
   border-radius: 3px;
   font-weight: 700;
+}
+/* the design picker */
+.designs > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 136px), 1fr));
+  gap: 14px;
+  margin-top: 12px;
+}
+.designs label {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  position: relative;
+  padding: 8px 8px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.designs label:hover {
+  background: var(--soft);
+}
+.designs label:has(:checked) {
+  background: var(--soft);
+  outline: 3px solid var(--acc);
+  outline-offset: -1px;
+}
+.designs label:has(:focus-visible) {
+  outline: 3px solid var(--acc);
+  outline-offset: 3px;
+}
+.designs label > span:not(.sketch) {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+}
+.designs input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--acc);
+}
+.designs input:focus-visible {
+  outline: 0;
+}
+.designs small {
+  margin-top: 4px;
+  color: var(--mut);
+  font-size: 14px;
+  line-height: 1.35;
+}
+.sketch {
+  --pad: 12px;
+  display: block;
+  height: 132px;
+  overflow: hidden;
+  border: 1px solid #c8cedd;
+  font-size: 7px;
+}
+.sketch .r-head,
+.sketch .r-name,
+.sketch .r-h,
+.sketch .ln {
+  display: block;
+}
+.sc-flank.sketch .r-h {
+  display: flex;
+}
+.sketch .ln {
+  height: 2px;
+  margin-top: 4px;
+  background: #a9adb8;
+}
+.sketch .ln:last-child {
+  width: 70%;
+}
+.sketch .r-head .ln {
+  width: 55%;
+  background: currentColor;
+  opacity: 0.55;
+}
+.mid.sketch .r-head .ln {
+  margin-inline: auto;
+}
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 136px), 1fr));
+  column-gap: 14px;
+}
+.swatches legend {
+  margin-bottom: 8px;
+}
+.swatches .opt {
+  margin: 0;
 }
 #peek {
   flex: 1 1 auto;

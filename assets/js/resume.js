@@ -28,18 +28,124 @@ const Resume = (() => {
     'langs',
   ];
 
-  // Measurements are points on the printed page. Every color has at least 7:1 contrast on white.
+  // Designs. Measurements are points on the printed page. All have one column and the same reading order.
+  //   head: plain, band (white text on color), tint (pale band), strip (color along the top edge),
+  //         double (lines above and below), rule (heavy line below) or side (bar beside the name)
+  //   sec:  plain, under, over, both, thick, short, flank, solid, tint or side
+  const design = (label, note, font, head, sec, name, h, lead, gap, margin, more = {}) => ({
+    label,
+    note,
+    font,
+    head,
+    sec,
+    name,
+    h,
+    lead,
+    gap,
+    margin,
+    center: false,
+    centerSec: false,
+    ...more,
+  });
+  const MID = { center: true };
+  const ALL_MID = { center: true, centerSec: true };
   const STYLES = {
-    classic: { label: 'Classic', center: true, rule: true, name: 24, h: 13, lead: 1.38, gap: 11, margin: 56 },
-    modern: { label: 'Modern', center: false, rule: false, name: 31, h: 15, lead: 1.45, gap: 14, margin: 58 },
-    compact: { label: 'Compact', center: false, rule: true, name: 20, h: 12, lead: 1.32, gap: 8, margin: 48 },
+    classic: design(
+      'Classic',
+      'Centered name, fine lines',
+      'public',
+      'plain',
+      'under',
+      24,
+      13,
+      1.38,
+      11,
+      56,
+      MID,
+    ),
+    executive: design(
+      'Executive',
+      'Serif, framed name',
+      'serif',
+      'double',
+      'under',
+      26,
+      13.5,
+      1.36,
+      12,
+      60,
+      MID,
+    ),
+    academic: design(
+      'Academic',
+      'Serif, centered headings',
+      'serif',
+      'plain',
+      'flank',
+      23,
+      13,
+      1.34,
+      11,
+      62,
+      ALL_MID,
+    ),
+    journal: design('Journal', 'Serif, lines above headings', 'serif', 'plain', 'over', 33, 14, 1.38, 13, 60),
+    compact: design('Compact', 'Fits the most on a page', 'public', 'plain', 'under', 20, 12, 1.32, 8, 48),
+    ledger: design(
+      'Ledger',
+      'Tight, headings between lines',
+      'public',
+      'rule',
+      'both',
+      21,
+      11.5,
+      1.32,
+      9,
+      50,
+    ),
+    modern: design('Modern', 'Large name, open space', 'public', 'plain', 'plain', 31, 15, 1.45, 14, 58),
+    minimal: design('Minimal', 'Quiet, no lines at all', 'clear', 'plain', 'plain', 22, 12.5, 1.42, 13, 64),
+    clear: design('Clear', 'Roomy, easiest to read', 'clear', 'rule', 'thick', 28, 15.5, 1.5, 15, 56),
+    accent: design('Accent', 'Short bars under headings', 'public', 'strip', 'short', 29, 14, 1.4, 13, 56),
+    margin: design('Margin', 'Bars beside name and headings', 'clear', 'side', 'side', 27, 13.5, 1.4, 12, 56),
+    shaded: design('Shaded', 'Pale bars behind headings', 'public', 'plain', 'tint', 27, 12.5, 1.38, 12, 54),
+    softband: design('Soft band', 'Pale header, short bars', 'clear', 'tint', 'short', 28, 14, 1.4, 13, 56),
+    banner: design('Banner', 'Full-color header', 'public', 'band', 'under', 28, 13.5, 1.4, 12, 56),
+    statement: design(
+      'Statement',
+      'Serif, centered color header',
+      'serif',
+      'band',
+      'flank',
+      30,
+      13.5,
+      1.38,
+      12,
+      60,
+      ALL_MID,
+    ),
+    block: design('Block', 'Solid headings, bold look', 'public', 'rule', 'solid', 28, 12, 1.38, 12, 54),
   };
+  // Every color has at least 7:1 contrast on white, and so does white text on it.
   const COLORS = {
     black: ['Black', '#1c1c1c'],
+    slate: ['Slate', '#36424f'],
     navy: ['Navy', '#1f3a70'],
+    blue: ['Blue', '#1a4a9c'],
+    teal: ['Teal', '#0a4d57'],
     green: ['Green', '#0b4a3e'],
+    olive: ['Olive', '#434a12'],
+    brown: ['Brown', '#5a3a1c'],
+    rust: ['Rust', '#7d2c10'],
     wine: ['Wine', '#6b1639'],
+    plum: ['Plum', '#7a1f6b'],
     purple: ['Purple', '#4b2a7b'],
+  };
+  // word: the closest typeface that comes with Word.
+  const FONTS = {
+    public: { label: 'Public Sans', file: 'PublicSans', word: 'Calibri' },
+    serif: { label: 'Source Serif', file: 'SourceSerif4', word: 'Georgia', serif: true },
+    clear: { label: 'Atkinson Hyperlegible', file: 'AtkinsonHyperlegibleNext', word: 'Arial' },
   };
   const PAPERS = { letter: ['Letter (United States)', 612, 792], a4: ['A4', 595.28, 841.89] };
   const SIZES = [10, 11, 12];
@@ -92,6 +198,7 @@ const Resume = (() => {
       role,
       setting: oneOf(raw.setting, Object.keys(SETTINGS), 'local'),
       style: oneOf(raw.style, Object.keys(STYLES), 'classic'),
+      font: oneOf(raw.font, Object.keys(FONTS), ''), // empty: the design's own
       color: oneOf(raw.color, Object.keys(COLORS), 'navy'),
       paper: oneOf(raw.paper, Object.keys(PAPERS), 'letter'),
       size: oneOf(Number(raw.size), SIZES, 11),
@@ -147,6 +254,18 @@ const Resume = (() => {
   const entryEmpty = (e) =>
     !['title', 'org', 'place', 'start', 'end', 'hours', 'grade'].some((k) => tidy(e[k])) &&
     !e.bullets.some(tidy);
+
+  // One part color to nine parts white, for pale backgrounds.
+  const pale = (hex) =>
+    `#${[1, 3, 5]
+      .map((i) => Math.round(229.5 + parseInt(hex.slice(i, i + 2), 16) / 10))
+      .map((n) => n.toString(16).padStart(2, '0'))
+      .join('')}`;
+  // Class names and style for a web page version of a design.
+  const paper = (look) => ({
+    cls: `paper t-${look.font} hd-${look.head} sc-${look.sec}${look.center ? ' mid' : ''}${look.centerSec ? ' mid-sec' : ''}`,
+    css: `--tint:${look.color};--pale:${look.pale};--name:${look.name / 13};--h:${look.h / 11};--lead:${look.lead + 0.04};--gap:${look.gap / 11}`,
+  });
 
   /* ---------- the finished document, shared by the preview and every download ---------- */
   function build(r) {
@@ -244,9 +363,17 @@ const Resume = (() => {
         return body ? [{ id, h: SECTIONS[id], ...body }] : [];
       }),
       author: name,
-      look: { ...STYLES[r.style], style: r.style, color: COLORS[r.color][1], size: r.size },
+      look: {
+        ...STYLES[r.style],
+        style: r.style,
+        font: r.font || STYLES[r.style].font,
+        color: COLORS[r.color][1],
+        pale: pale(COLORS[r.color][1]),
+        size: r.size,
+      },
       paper: PAPERS[r.paper].slice(1),
       paperName: r.paper,
+      wordFont: FONTS[r.font || STYLES[r.style].font].word,
     };
   }
 
@@ -283,12 +410,12 @@ const Resume = (() => {
               : `<span class="blank">${esc(r.t)}</span>`,
         )
         .join('');
-    return `<${h(0)} class="r-name">${show(doc.name)}${doc.creds ? `<span>, ${esc(doc.creds)}</span>` : ''}</${h(0)}>
-${doc.contact.length ? `<ul class="r-contact">${doc.contact.map((c) => `<li>${c.url && blank ? `<a href="${esc(c.url)}"${/^http/.test(c.url) ? ' target="_blank" rel="noopener"' : ''}>${esc(c.t)}${/^http/.test(c.url) ? '<span class="vh"> (opens in a new tab)</span>' : ''}</a>` : esc(c.t)}</li>`).join('')}</ul>` : ''}
+    return `<div class="r-head"><${h(0)} class="r-name">${show(doc.name)}${doc.creds ? `<span>, ${esc(doc.creds)}</span>` : ''}</${h(0)}>
+${doc.contact.length ? `<ul class="r-contact">${doc.contact.map((c) => `<li>${c.url && blank ? `<a href="${esc(c.url)}"${/^http/.test(c.url) ? ' target="_blank" rel="noopener"' : ''}>${esc(c.t)}${/^http/.test(c.url) ? '<span class="vh"> (opens in a new tab)</span>' : ''}</a>` : esc(c.t)}</li>`).join('')}</ul>` : ''}</div>
 ${doc.sections
   .map(
     (s) =>
-      `<${h(1)} class="r-h">${esc(s.h)}</${h(1)}>${(s.paras ?? []).map((p) => `<p>${show(p)}</p>`).join('')}${(
+      `<${h(1)} class="r-h"><span>${esc(s.h)}</span></${h(1)}>${(s.paras ?? []).map((p) => `<p>${show(p)}</p>`).join('')}${(
         s.entries ?? []
       )
         .map(
@@ -351,7 +478,8 @@ ${doc.sections
     }
     if (layout.missing?.length)
       fix(
-        `The PDF font doesn’t have ${layout.missing.join(' ')}. Download the Word file instead, or change the spelling.`,
+        `${FONTS[doc.look.font].label} doesn’t have ${layout.missing.join(' ')}. ${doc.look.font === 'clear' ? 'Choose another typeface, or download the Word file.' : 'Download the Word file instead, or change the spelling.'}`,
+        'font',
       );
 
     const openers = {};
@@ -451,6 +579,8 @@ ${doc.sections
     ENTRIES,
     STYLES,
     COLORS,
+    FONTS,
+    paper,
     PAPERS,
     SIZES,
     SETTINGS,

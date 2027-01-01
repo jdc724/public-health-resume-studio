@@ -66,6 +66,7 @@
     vol: 6,
     pubs: 6,
     style: 8,
+    font: 8,
   };
   const linkTo = (f) => `./#build/${current.id}/${STEP_OF[f.split('.')[0]]}/${f}`;
 
@@ -95,8 +96,8 @@
           `<option value="${esc(v)}"${String(get(path)) === String(v) ? ' selected' : ''}>${esc(t)}</option>`,
       )
       .join('')}</select></div>`;
-  const choice = (path, label, options) =>
-    `<fieldset class="q" id="${fid(path)}"><legend>${esc(label)}</legend>${options
+  const choice = (path, label, options, cls = '') =>
+    `<fieldset class="q ${cls}" id="${fid(path)}"><legend>${esc(label)}</legend>${options
       .map(
         ([v, t, color]) =>
           `<label class="opt"><input type="radio" name="${fid(path)}" data-f="${path}" value="${esc(v)}"${String(get(path)) === String(v) ? ' checked' : ''}>${color ? `<span class="swatch" style="background:${color}"></span>` : ''}<span>${esc(t)}</span></label>`,
@@ -216,22 +217,45 @@ ${area('pubs', SECTIONS.pubs, { help: 'One on each line.', rows: 3 })}`;
         : '<p role="status">We didn’t find terms we know in that text. Paste the duties and qualifications.</p>';
   }
 
+  // A small picture of each design, drawn with the same styles as the preview.
+  const sketch = (look) => {
+    const { cls, css } = Resume.paper(look);
+    const section = (title, n) =>
+      `<span class="r-h"><span>${title}</span></span>${'<span class="ln"></span>'.repeat(n)}`;
+    return `<span class="${cls} sketch" style="${css.replace(/--(tint|pale):[^;]+;/g, '')}" aria-hidden="true"><span class="r-head"><span class="r-name">Jo Rivera</span><span class="ln"></span></span>${section('Summary', 2)}${section('Experience', 4)}</span>`;
+  };
+  const designs = () =>
+    `<fieldset class="q designs" id="f-style"><legend>Choose a design</legend><p class="help">All of them have one column and read in the same order with a screen reader.</p><div>${Object.entries(
+      Resume.STYLES,
+    )
+      .map(
+        ([k, d]) =>
+          `<label>${sketch(d)}<span><input type="radio" name="f-style" data-f="style" value="${k}"${current.style === k ? ' checked' : ''}><b>${d.label}</b></span><small>${d.note}</small></label>`,
+      )
+      .join('')}</div></fieldset>`;
   const designStep = () => {
     const filled = new Set(Resume.build(current).sections.map((s) => s.id));
     const order = current.order;
-    return `${choice('style', 'Style', [
-      ['classic', 'Classic: centered name, lines under headings'],
-      ['modern', 'Modern: large name on the left, more space'],
-      ['compact', 'Compact: fits the most on a page'],
-    ])}${choice(
+    const own = Resume.FONTS[Resume.STYLES[current.style].font].label;
+    return `${designs()}${choice(
       'color',
-      'Heading color',
+      'Color',
       Object.entries(Resume.COLORS).map(([k, [t, c]]) => [k, t, c]),
-    )}${choice('size', 'Text size', [
-      [10, '10 point: fits more, harder to read'],
-      [11, '11 point: recommended'],
-      [12, '12 point: easiest to read'],
-    ])}${choice(
+      'swatches',
+    )}${choice('font', 'Typeface', [
+      ['', `The design’s own (${own})`],
+      ['public', 'Public Sans: plain and modern'],
+      ['serif', 'Source Serif: traditional'],
+      ['clear', 'Atkinson Hyperlegible: made for readers with low vision'],
+    ])}<p class="help">Word files use Calibri, Georgia or Arial instead, because those come with Word.</p>${choice(
+      'size',
+      'Text size',
+      [
+        [10, '10 point: fits more, harder to read'],
+        [11, '11 point: recommended'],
+        [12, '12 point: easiest to read'],
+      ],
+    )}${choice(
       'paper',
       'Paper',
       Object.entries(Resume.PAPERS).map(([k, [t]]) => [k, t]),
@@ -298,8 +322,10 @@ ${area('pubs', SECTIONS.pubs, { help: 'One on each line.', rows: 3 })}`;
     const doc = Resume.build(current);
     const box = $('paper');
     const top = box.scrollTop;
-    box.className = `paper p-${doc.look.style}`;
-    box.style.setProperty('--tint', doc.look.color);
+    const { cls, css } = Resume.paper(doc.look);
+    box.className = cls;
+    box.style.cssText = css;
+    $('form').style.cssText = `--tint:${doc.look.color};--pale:${doc.look.pale}`; // colors the sketches
     box.style.fontSize = `${doc.look.size + 4}px`;
     box.innerHTML = Resume.toHtml(doc, { blank: linkTo });
     box.scrollTop = top;
@@ -309,9 +335,11 @@ ${area('pubs', SECTIONS.pubs, { help: 'One on each line.', rows: 3 })}`;
   async function measure() {
     const r = current;
     try {
-      const files = await loadFonts();
+      const files = await loadFonts(Resume.build(r).look.font);
       if (r !== current || view !== 'build') return;
-      measured = Pdf.measure(Resume.build(r), files);
+      const doc = Resume.build(r);
+      if (Resume.FONTS[doc.look.font].file !== files.name) return; // a newer choice is on its way
+      measured = Pdf.measure(doc, files);
       $('pages').innerHTML =
         `<span>${measured.pages} ${measured.pages === 1 ? 'page' : 'pages'} as a PDF</span><span>${Resume.STYLES[r.style].label}</span>`;
       if ($('checks')) {
@@ -349,6 +377,9 @@ ${area('pubs', SECTIONS.pubs, { help: 'One on each line.', rows: 3 })}`;
     if (path === 'setting') return redraw(t.id);
     if (path === 'name') $('h-build').textContent = t.value || 'My resume';
     if (path === 'posting') drawMatch();
+    if (path === 'style')
+      form.querySelector('#f-font .opt > span').textContent =
+        `The design’s own (${Resume.FONTS[Resume.STYLES[t.value].font].label})`;
     const entry = t.closest('.entry');
     if (entry) {
       const [kind, i] = entry.dataset.entry.split('.');
@@ -562,30 +593,34 @@ ${area('pubs', SECTIONS.pubs, { help: 'One on each line.', rows: 3 })}`;
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   }
-  let fonts;
-  const loadFonts = () =>
-    (fonts ??= Promise.all(
-      ['400', '700'].map((w) =>
-        fetch(`assets/fonts/PublicSans-${w}.ttf`).then((r) => {
-          if (!r.ok) throw new Error('font');
-          return r.arrayBuffer();
-        }),
-      ),
-    )
-      .then(([regular, bold]) => ({ regular, bold }))
+  const fonts = {};
+  const loadFonts = (id) => {
+    const { file, serif } = Resume.FONTS[id];
+    const get = (w) =>
+      fetch(`assets/fonts/${file}-${w}.ttf`).then((r) => {
+        if (!r.ok) throw new Error('font');
+        return r.arrayBuffer();
+      });
+    return (fonts[id] ??= Promise.all([get(400), get(700)])
+      .then(([regular, bold]) => ({ name: file, serif, regular, bold }))
       .catch((error) => {
-        fonts = undefined;
+        delete fonts[id];
         throw error;
       }));
+  };
+  const makePdf = async () => {
+    const doc = Resume.build(current);
+    return Pdf.make(doc, await loadFonts(doc.look.font));
+  };
   function bindReview() {
     const note = (t) => ($('d-note').textContent = t);
     $('d-pdf').onclick = async () => {
       note('Making the PDF…');
       try {
-        const { blob, missing } = await Pdf.make(Resume.build(current), await loadFonts());
+        const { blob, missing } = await makePdf();
         if (missing.length)
           return note(
-            `The PDF font doesn’t have these characters: ${missing.join(' ')}. Download the Word file, which keeps them.`,
+            `This typeface doesn’t have these characters: ${missing.join(' ')}. Try Public Sans in the Design step, or download the Word file, which keeps them.`,
           );
         download(blob, fileName('pdf'));
         note('PDF downloaded. It is tagged for screen readers.');
@@ -633,9 +668,10 @@ ${area('pubs', SECTIONS.pubs, { help: 'One on each line.', rows: 3 })}`;
   const resumeRow = (r) =>
     `<li><a href="./#build/${r.id}/${r.basics.name ? 9 : 1}"><b>${esc(r.name)}</b><small>Last changed ${when(r)}</small></a></li>`;
   function drawHome() {
-    const ex = Resume.build(Resume.clean({ ...EXAMPLES.nurse, style: 'modern' }));
-    $('peek').className = 'paper p-modern';
-    $('peek').style.setProperty('--tint', ex.look.color);
+    const ex = Resume.build(Resume.clean({ ...EXAMPLES.nurse, style: 'accent' }));
+    const { cls, css } = Resume.paper(ex.look);
+    $('peek').className = cls;
+    $('peek').style.cssText = css;
     $('peek').innerHTML = Resume.toHtml(ex, { level: 2 });
     $('start').innerHTML =
       `${S.resumes.length ? `<h2>Keep going</h2><ul class="rows">${byDate().slice(0, 3).map(resumeRow).join('')}</ul>` : ''}<h2>What job do you want?</h2><p class="mut">Your choice sets the suggestions. You can use any section and any phrase.</p><ul class="rows">${ROLES.map((r) => `<li><button type="button" data-role="${r.id}"><b>${esc(r.name)}</b><small>${esc(r.sum)}</small></button></li>`).join('')}</ul><h2>See a finished one first</h2><p class="mut">Open an example and change anything. The people in them are invented.</p><div class="row">${Object.entries(

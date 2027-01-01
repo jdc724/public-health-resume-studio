@@ -40,7 +40,8 @@ const Pdf = (() => {
     const box = [0, 2, 4, 6].map((o) => (v.getInt16(tables.head + 36 + o) * 1000) / em);
     const up = (v.getInt16(tables.hhea + 4) * 1000) / em;
     const down = (v.getInt16(tables.hhea + 6) * 1000) / em;
-    return { name, bytes: new Uint8Array(buffer), advance, cmap, box, up, down, used: new Map() };
+    const cap = tables['OS/2'] ? (v.getInt16(tables['OS/2'] + 88) * 1000) / em : 700;
+    return { name, cap, bytes: new Uint8Array(buffer), advance, cmap, box, up, down, used: new Map() };
   }
 
   /* ---------- small helpers ---------- */
@@ -56,13 +57,21 @@ const Pdf = (() => {
   // Places everything on pages. This part is quick enough to run while someone types.
   function layout(doc, fontFiles) {
     const PAGE = doc.paper;
-    const { margin: M, size: SIZE, lead: LEAD, gap: GAP, center: CENTER, rule: RULE } = doc.look;
+    const { margin: M, size: SIZE, lead: LEAD, gap: GAP, center: CENTER, head: HEAD, sec: SEC } = doc.look;
     const WIDTH = PAGE[0] - 2 * M;
     const BOTTOM = M;
+    const LEFT = M + (doc.look.head === 'side' ? 16 : 0); // where the name and contact line start
+    const HEAD_WIDTH = WIDTH - (LEFT - M);
     const TINT = `${rgb(doc.look.color)} rg`;
+    const PALE = `${rgb(doc.look.pale)} rg`;
+    const WHITE = '1 1 1 rg';
+    const ON_COLOR = HEAD === 'band';
+    const box = (x, at, w, h, fill = TINT) => `${fill} ${f(x)} ${f(at)} ${f(w)} ${f(h)} re f`;
+    const rule = (x, at, w, weight) =>
+      `${rgb(doc.look.color)} RG ${weight} w ${f(x)} ${f(at)} m ${f(x + w)} ${f(at)} l S`;
     const F = {
-      r: readFont(fontFiles.regular, 'PublicSans-Regular'),
-      b: readFont(fontFiles.bold, 'PublicSans-Bold'),
+      r: readFont(fontFiles.regular, `${fontFiles.name}-Regular`),
+      b: readFont(fontFiles.bold, `${fontFiles.name}-Bold`),
     };
     const missing = new Set();
     const pages = [];
@@ -180,42 +189,43 @@ const Pdf = (() => {
 
     /* ---------- blocks ---------- */
     function contact(items) {
+      const link = ON_COLOR ? '1 1 1' : BLUE;
       const size = Math.max(10, SIZE - 0.5);
       const gap = 20;
       const rows = [[]];
       for (const c of items) {
         // An item too wide for a line of its own breaks like any other text.
-        const w = Math.min(width(c.t, 'r', size), WIDTH);
+        const w = Math.min(width(c.t, 'r', size), HEAD_WIDTH);
         const row = rows.at(-1);
         const used = row.reduce((n, i) => n + i.w + gap, 0);
-        if (row.length && used + w > WIDTH) rows.push([{ ...c, w }]);
+        if (row.length && used + w > HEAD_WIDTH) rows.push([{ ...c, w }]);
         else row.push({ ...c, w });
       }
       const p = el('P', root);
       for (const row of rows) {
         const total = row.reduce((n, i) => n + i.w, 0) + gap * (row.length - 1);
-        let x = CENTER ? M + (WIDTH - total) / 2 : M;
+        let x = CENTER ? M + (WIDTH - total) / 2 : LEFT;
         const top = y;
         let low = y;
         row.forEach((c, i) => {
           if (i) {
             const bar = x - gap / 2;
             artifact([
-              `0.45 0.45 0.5 RG 0.7 w ${f(bar)} ${f(top - size * 1.25)} m ${f(bar)} ${f(top - size * 0.45)} l S`,
+              `${ON_COLOR ? '1 1 1' : '0.45 0.45 0.5'} RG 0.7 w ${f(bar)} ${f(top - size * 1.25)} m ${f(bar)} ${f(top - size * 0.45)} l S`,
             ]);
           }
           y = top;
           const owner = c.url ? el('Link', p) : p;
           const quads = [];
-          for (const line of wrap([{ t: c.t }], size, WIDTH)) {
+          for (const line of wrap([{ t: c.t }], size, HEAD_WIDTH)) {
             y -= size * 1.5;
             const at = y + size * 0.3;
             const last = line.at(-1);
             line[line.length - 1] = { ...last, t: `${last.t} ` }; // keeps items apart when read aloud
-            mark(owner, paint(line, size, x, at, c.url ? `${BLUE} rg` : INK));
+            mark(owner, paint(line, size, x, at, c.url ? `${link} rg` : ON_COLOR ? WHITE : INK));
             if (c.url) {
               const x1 = x + lineWidth(line);
-              artifact([`${BLUE} RG 0.6 w ${f(x)} ${f(at - 1.8)} m ${f(x1)} ${f(at - 1.8)} l S`]);
+              artifact([`${link} RG 0.6 w ${f(x)} ${f(at - 1.8)} m ${f(x1)} ${f(at - 1.8)} l S`]);
               quads.push([x, at - 3, x1, at + size * 0.85]);
             }
           }
@@ -233,14 +243,44 @@ const Pdf = (() => {
     }
     function heading(text, need) {
       const size = doc.look.h * (SIZE / 11);
-      room(GAP + size * 1.3 + 6 + need);
+      const line = size * 1.3;
+      const padded = ['solid', 'tint', 'both', 'over'].includes(SEC) ? 7 : 0;
+      room(GAP + line + padded + 6 + need);
       y -= GAP;
-      const h = el('H2', root);
       outline.push({ title: text, page: pages.length - 1, y: y + 2 });
-      flow(h, [{ t: text, bold: true }], { size, lead: 1.3, color: TINT });
-      if (RULE) {
+      const inset = { solid: 8, tint: 8, side: 11 }[SEC] ?? 0;
+      const w = width(text, 'b', size);
+      const top = y;
+      if (SEC === 'solid' || SEC === 'tint') {
+        artifact([box(M, top - line - 5, WIDTH, line + 5, SEC === 'solid' ? TINT : PALE)]);
+        y -= 2.5;
+      }
+      if (SEC === 'side') artifact([box(M, top - line + 1, 4, line - 1)]);
+      if (SEC === 'over' || SEC === 'both') {
+        artifact([rule(M, top, WIDTH, SEC === 'over' ? 1.4 : 0.7)]);
+        y -= SEC === 'over' ? 4 : 2;
+      }
+      if (SEC === 'flank') {
+        const side = (WIDTH - w) / 2 - 12;
+        const at = top - line + size * 0.62;
+        if (side > 8) artifact([rule(M, at, side, 0.8), rule(M + WIDTH - side, at, side, 0.8)]);
+      }
+      flow(el('H2', root), [{ t: text, bold: true }], {
+        size,
+        lead: 1.3,
+        x: M + inset,
+        max: WIDTH - inset,
+        color: SEC === 'solid' ? WHITE : TINT,
+        center: doc.look.centerSec,
+      });
+      if (SEC === 'solid' || SEC === 'tint') y -= 2.5;
+      if (SEC === 'under' || SEC === 'both') {
         y -= 2;
-        artifact([`${rgb(doc.look.color)} RG 0.8 w ${f(M)} ${f(y)} m ${f(M + WIDTH)} ${f(y)} l S`]);
+        artifact([rule(M, y, WIDTH, SEC === 'both' ? 0.7 : 0.8)]);
+      }
+      if (SEC === 'thick' || SEC === 'short') {
+        y -= 3.5;
+        artifact([box(M, y, SEC === 'thick' ? WIDTH : 42, SEC === 'thick' ? 2 : 3)]);
       }
       y -= 4;
     }
@@ -295,17 +335,50 @@ const Pdf = (() => {
 
     /* ---------- the document ---------- */
     addPage();
-    const head = el('H1', root);
+    const FULL = HEAD === 'band' || HEAD === 'tint';
+    if (FULL) y = PAGE[1] - 30;
+    if (HEAD === 'strip') {
+      artifact([box(0, PAGE[1] - 14, PAGE[0], 14)]);
+      y = PAGE[1] - Math.max(M - 8, 40);
+    }
+    if (HEAD === 'double') {
+      artifact([rule(M, y, WIDTH, 1.6), rule(M, y - 3, WIDTH, 0.6)]);
+      y -= 9;
+    }
+    const headTop = y;
     outline.push({ title: doc.name.map((r) => r.t).join(''), page: 0, y: PAGE[1] });
     flow(
-      head,
+      el('H1', root),
       [...doc.name.map((r) => ({ ...r, bold: true })), ...(doc.creds ? [{ t: `, ${doc.creds}` }] : [])],
-      { size: doc.look.name, lead: 1.2, color: TINT, center: CENTER },
+      {
+        size: doc.look.name,
+        lead: 1.2,
+        x: LEFT,
+        max: HEAD_WIDTH,
+        color: ON_COLOR ? WHITE : TINT,
+        center: CENTER,
+      },
     );
     if (doc.contact.length) {
       y -= 3;
       contact(doc.contact);
     }
+    if (FULL) {
+      // The band goes behind the text, so it is drawn first on the page.
+      y -= 18;
+      page.ops.unshift('/Artifact BMC', box(0, y, PAGE[0], PAGE[1] - y, ON_COLOR ? TINT : PALE), 'EMC');
+      y -= 4;
+    }
+    if (HEAD === 'double') {
+      y -= 8;
+      artifact([rule(M, y, WIDTH, 0.6), rule(M, y - 3, WIDTH, 1.6)]);
+      y -= 5;
+    }
+    if (HEAD === 'rule') {
+      y -= 8;
+      artifact([box(M, y, WIDTH, 2.5)]);
+    }
+    if (HEAD === 'side') artifact([box(M, y, 5, headTop - y - 4)]);
     for (const s of doc.sections) {
       // Keep a heading with its first job, and keep short sections whole.
       const all = [
@@ -372,9 +445,9 @@ const Pdf = (() => {
     const fontIds = {};
     for (const [key, font] of Object.entries(F)) {
       const file = add(await stream(font.bytes, `/Length1 ${font.bytes.length} `));
-      const flags = 32;
+      const flags = fontFiles.serif ? 34 : 32;
       const desc = add(
-        `<</Type /FontDescriptor /FontName /${font.name} /Flags ${flags} /FontBBox [${font.box.map(f).join(' ')}] /ItalicAngle 0 /Ascent ${f(font.up)} /Descent ${f(font.down)} /CapHeight 700 /StemV ${key === 'b' ? 140 : 85} /FontFile2 ${ref(file)}>>`,
+        `<</Type /FontDescriptor /FontName /${font.name} /Flags ${flags} /FontBBox [${font.box.map(f).join(' ')}] /ItalicAngle 0 /Ascent ${f(font.up)} /Descent ${f(font.down)} /CapHeight ${f(font.cap)} /StemV ${key === 'b' ? 140 : 85} /FontFile2 ${ref(file)}>>`,
       );
       const used = [...font.used].sort((a, b) => a[0] - b[0]);
       const cid = add(

@@ -36,6 +36,10 @@ npm test                          # features and accessibility
 
 Don't edit files in `roles/` or `guide/`, `sitemap.xml`, `404.html`, or the marked blocks in `index.html`. The build overwrites them. Update the date in `site.json` when you review the content.
 
+## Designs
+
+Designs, colors and typefaces are in `STYLES`, `COLORS` and `FONTS` in [`assets/js/resume.js`](assets/js/resume.js). A design combines a header (`head`), a section heading (`sec`) and sizes, so most new designs need one line. A new kind of header or heading also needs drawing in `pdf.js`, `docx.js` and `app.css`. Keep ids the same, because saved resumes use them. Colors need 7 to 1 contrast on white.
+
 ## PDF changes
 
 ```sh

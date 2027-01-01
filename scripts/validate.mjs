@@ -47,6 +47,14 @@ const light = (hex) => {
 for (const [name, hex] of Object.values(Resume.COLORS))
   need(1.05 / (light(hex) + 0.05) >= 7, `${name}: contrast is below 7 to 1`);
 
+const pairs = (a, b) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05);
+for (const color of Object.keys(Resume.COLORS)) {
+  const { look } = Resume.build(Resume.clean({ color }));
+  for (const text of [look.color, '#0a4f9e', '#1c1c21'])
+    need(pairs(text, look.pale) >= 5, `${color}: ${text} on its pale background is below 5 to 1`);
+}
+need(new Set(Object.values(Resume.STYLES).map((s) => s.label)).size >= 16, 'Design names must be unique');
+
 /* ---------- checks and matching ---------- */
 const texts = (raw, layout) => Resume.check(Resume.clean(raw), layout, today).map((c) => c.text);
 const says = (raw, pattern, layout) =>
@@ -59,7 +67,8 @@ const quiet = (raw, pattern, layout) =>
 const job = (x) => ({ work: [{ title: 'Nurse', org: 'County', start: '2020-01', end: '2021-01', ...x }] });
 for (const [id, ex] of Object.entries(EXAMPLES)) {
   const r = Resume.clean(ex);
-  const left = Resume.check(r, Pdf.measure(Resume.build(r), fonts), today).map((c) => c.text);
+  const doc = Resume.build(r);
+  const left = Resume.check(r, Pdf.measure(doc, fonts[doc.look.font]), today).map((c) => c.text);
   need(
     left.length === 1 && /example’s email/.test(left[0]),
     `Example ${id} has open checks: ${left.join(' ')}`,

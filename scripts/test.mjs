@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { chromium } from 'playwright';
-import { ROLES } from './content.mjs';
+import { ROLES, Resume } from './content.mjs';
 import { serve } from './serve.mjs';
 
 const axe = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
@@ -129,7 +129,13 @@ try {
   // design and section order
   await step(page, 8);
   await page.check('#f-style input[value=compact]');
-  assert.ok(await page.locator('#paper.p-compact').count());
+  assert.ok(await page.locator('#paper.sc-under').count());
+  await page.check('#f-style input[value=statement]');
+  assert.ok(await page.locator('#paper.hd-band.t-serif').count(), 'a design brings its typeface');
+  await page.check('#f-font input[value=clear]');
+  assert.ok(await page.locator('#paper.hd-band.t-clear').count(), 'a chosen typeface wins');
+  await page.keyboard.press('ArrowUp');
+  assert.ok(await page.locator('#paper.t-serif').count(), 'arrow keys move between choices');
   await page.click('#down-order-0');
   assert.equal(await page.locator('#paper .r-h').first().innerText(), 'Experience');
 
@@ -230,6 +236,14 @@ try {
         if (n === 7) await view.fill('#f-posting', 'Requires SQL, RN and immunization experience.');
         if (n === 8)
           await view.check(`#f-style input[value=${start.includes('new') ? 'modern' : 'compact'}]`);
+        if (n === 8 && start.includes('nurse'))
+          for (const [i, style] of Object.keys(Resume.STYLES).entries()) {
+            const colors = Object.keys(Resume.COLORS);
+            await view.check(`#f-style input[value=${style}]`);
+            await view.check(`#f-color input[value=${colors[i % colors.length]}]`);
+            await audit(view, `${style} ${at}`);
+            views++;
+          }
         await view.waitForTimeout(250);
         await audit(view, `${start} step ${n} ${at}`);
         views++;

@@ -80,20 +80,54 @@ const Docx = (() => {
   const para = (style, inner) => `<w:p><w:pPr><w:pStyle w:val="${style}"/></w:pPr>${inner}</w:p>`;
 
   // Sizes are half points, spacing is twentieths of a point.
-  function styles({ look, size, color, width }) {
+  function styles({ look, size, color, pale, width, font }) {
     const line = Math.round(look.lead * 200);
     const name = look.name * 2;
     const h = Math.round(look.h * (size / 11) * 2);
-    const center = look.center ? '<w:jc w:val="center"/>' : '';
-    const rule = look.rule
-      ? `<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="2" w:color="${color}"/></w:pBdr>`
-      : '';
-    return `${HEAD}<w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Calibri" w:cs="Calibri"/><w:sz w:val="${size * 2}"/><w:szCs w:val="${size * 2}"/><w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="${line}" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>
+    const mid = (on) => (on ? '<w:jc w:val="center"/>' : '');
+    const center = mid(look.center);
+    const borders = (sides) =>
+      sides.length
+        ? `<w:pBdr>${sides.map(([side, weight, space = 2, c = color]) => `<w:${side} w:val="single" w:sz="${weight}" w:space="${space}" w:color="${c}"/>`).join('')}</w:pBdr>`
+        : '';
+    const shade = (fill) => `<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>`;
+    // Borders in the fill color give a shaded block its padding.
+    const block = (fill, n) =>
+      borders(['top', 'left', 'bottom', 'right'].map((side) => [side, 4, n, fill])) + shade(fill);
+    const banded = { band: block(color, 8), tint: block(pale, 8) }[look.head];
+    const bar = look.head === 'side' ? borders([['left', 36, 8]]) : '';
+    const nameBox =
+      banded ?? (bar || borders({ strip: [['top', 48, 12]], double: [['top', 12, 8]] }[look.head] ?? []));
+    const contactBox =
+      banded ?? (bar || borders({ rule: [['bottom', 20, 6]], double: [['bottom', 12, 8]] }[look.head] ?? []));
+    const secBox =
+      {
+        solid: block(color, 2),
+        tint: block(pale, 2),
+      }[look.sec] ??
+      borders(
+        {
+          under: [['bottom', 6]],
+          flank: [['bottom', 6]],
+          over: [['top', 12, 4]],
+          both: [
+            ['top', 6],
+            ['bottom', 6],
+          ],
+          thick: [['bottom', 18]],
+          short: [['bottom', 18]],
+          side: [['left', 32, 6]],
+        }[look.sec] ?? [],
+      );
+    const nameColor = look.head === 'band' ? 'FFFFFF' : color;
+    const secColor = look.sec === 'solid' ? 'FFFFFF' : color;
+    const white = look.head === 'band' ? '<w:rPr><w:color w:val="FFFFFF"/></w:rPr>' : '';
+    return `${HEAD}<w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:eastAsia="${font}" w:cs="${font}"/><w:sz w:val="${size * 2}"/><w:szCs w:val="${size * 2}"/><w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="${line}" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>
 <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>
 <w:style w:type="character" w:default="1" w:styleId="DefaultParagraphFont"><w:name w:val="Default Paragraph Font"/></w:style>
-<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:after="60" w:line="240" w:lineRule="auto"/>${center}<w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:color w:val="${color}"/><w:sz w:val="${name}"/><w:szCs w:val="${name}"/></w:rPr></w:style>
-<w:style w:type="paragraph" w:customStyle="1" w:styleId="Contact"><w:name w:val="Contact"/><w:basedOn w:val="Normal"/><w:qFormat/>${center ? `<w:pPr>${center}</w:pPr>` : ''}</w:style>
-<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/>${rule}<w:spacing w:before="${look.gap * 20}" w:after="80" w:line="240" w:lineRule="auto"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:color w:val="${color}"/><w:sz w:val="${h}"/><w:szCs w:val="${h}"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/>${nameBox}<w:spacing w:after="${banded || bar ? 0 : 60}" w:line="240" w:lineRule="auto"/>${center}<w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:color w:val="${nameColor}"/><w:sz w:val="${name}"/><w:szCs w:val="${name}"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:customStyle="1" w:styleId="Contact"><w:name w:val="Contact"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr>${contactBox}<w:spacing w:after="${banded ? 120 : 0}"/>${center}</w:pPr>${white}</w:style>
+<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/>${secBox}<w:spacing w:before="${look.gap * 20}" w:after="80" w:line="240" w:lineRule="auto"/>${mid(look.centerSec)}<w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:color w:val="${secColor}"/><w:sz w:val="${h}"/><w:szCs w:val="${h}"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:outlineLvl w:val="2"/></w:pPr><w:rPr><w:b/></w:rPr></w:style>
 <w:style w:type="paragraph" w:customStyle="1" w:styleId="Employer"><w:name w:val="Employer and dates"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:tabs><w:tab w:val="right" w:pos="${width}"/></w:tabs></w:pPr></w:style>
 <w:style w:type="paragraph" w:styleId="ListBullet"><w:name w:val="List Bullet"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr><w:spacing w:after="30"/></w:pPr></w:style>
@@ -111,7 +145,7 @@ const Docx = (() => {
     const links = [];
     const link = (c) => {
       links.push(c.url);
-      return `<w:hyperlink r:id="link${links.length}" w:tooltip="${x(c.about)}"><w:r><w:rPr><w:rStyle w:val="Hyperlink"/></w:rPr><w:t>${x(c.t)}</w:t></w:r></w:hyperlink>`;
+      return `<w:hyperlink r:id="link${links.length}" w:tooltip="${x(c.about)}"><w:r><w:rPr><w:rStyle w:val="Hyperlink"/>${look.head === 'band' ? '<w:color w:val="FFFFFF"/>' : ''}</w:rPr><w:t>${x(c.t)}</w:t></w:r></w:hyperlink>`;
     };
     const body = [
       para('Heading1', runs(doc.name) + (doc.creds ? run(`, ${doc.creds}`, '<w:b w:val="0"/>') : '')),
@@ -161,7 +195,17 @@ const Docx = (() => {
         'word/document.xml',
         `${HEAD}<w:document ${W}><w:body>${body.join('')}<w:sectPr><w:footerReference w:type="default" r:id="footer"/><w:footerReference w:type="first" r:id="blank"/><w:pgSz w:w="${pw}" w:h="${ph}"/><w:pgMar w:top="${margin}" w:right="${margin}" w:bottom="${margin}" w:left="${margin}" w:header="500" w:footer="480" w:gutter="0"/><w:titlePg/></w:sectPr></w:body></w:document>`,
       ],
-      ['word/styles.xml', styles({ look, size: look.size, color, width })],
+      [
+        'word/styles.xml',
+        styles({
+          look,
+          size: look.size,
+          color,
+          pale: look.pale.slice(1).toUpperCase(),
+          width,
+          font: doc.wordFont,
+        }),
+      ],
       ['word/numbering.xml', NUMBERING],
       [
         'word/settings.xml',

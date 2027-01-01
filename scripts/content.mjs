@@ -28,8 +28,13 @@ export const slug = (text) =>
     .replace(/^-|-$/g, '');
 for (const r of ROLES) r.slug = slug(r.name);
 
-const font = (w) => {
-  const b = readFileSync(new URL(`../assets/fonts/PublicSans-${w}.ttf`, import.meta.url));
+const bytes = (file, w) => {
+  const b = readFileSync(new URL(`../assets/fonts/${file}-${w}.ttf`, import.meta.url));
   return b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
 };
-export const fonts = { regular: font(400), bold: font(700) };
+export const fonts = Object.fromEntries(
+  Object.entries(Resume.FONTS).map(([id, { file, serif }]) => [
+    id,
+    { name: file, serif, regular: bytes(file, 400), bold: bytes(file, 700) },
+  ]),
+);

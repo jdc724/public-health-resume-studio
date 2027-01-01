@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0 (2027-01-01)
+
+- 16 designs instead of 3, chosen from small pictures. Classic, Modern and Compact are still there, so saved resumes keep their design.
+- 12 colors instead of 5
+- Three typefaces: Public Sans, Source Serif and Atkinson Hyperlegible
+
 ## 1.0.0 (2026-12-31)
 
 First version.

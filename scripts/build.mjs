@@ -190,7 +190,7 @@ ${list(r.creds, (id) => `<li><a href="${esc(CREDS[id][3])}">${esc(CREDS[id][1])}
           ? `
 <h2>Example resume</h2>
 <p>The person and organizations are invented.</p>
-<div class="paper p-${doc.look.style}" style="--tint:${doc.look.color}">
+<div class="${Resume.paper(doc.look).cls}" style="${Resume.paper(doc.look).css}">
 ${Resume.toHtml(doc, { level: 3 })}
 </div>`
           : ''

@@ -52,11 +52,13 @@ for (const [id, raw] of Object.entries(samples))
       ...raw,
       style,
       color: colors[(n + i) % colors.length],
-      paper: i === 2 ? 'a4' : 'letter',
-      size: Resume.SIZES[i],
+      paper: i % 3 === 2 ? 'a4' : 'letter',
+      size: Resume.SIZES[i % 3],
     });
+    // Atkinson Hyperlegible has no Vietnamese letters, so the long name uses another typeface.
+    if (id === 'stress' && Resume.STYLES[style].font === 'clear') resume.font = 'public';
     const doc = Resume.build(resume);
-    const { blob, missing, pages } = await Pdf.make(doc, fonts);
+    const { blob, missing, pages } = await Pdf.make(doc, fonts[doc.look.font]);
     if (missing.length) throw new Error(`${id}: the PDF font has no ${missing.join(' ')}`);
     writeFileSync(new URL(`${id}-${style}.pdf`, out), Buffer.from(await blob.arrayBuffer()));
     writeFileSync(new URL(`${id}-${style}.docx`, out), Buffer.from(await Docx.make(doc).arrayBuffer()));
