@@ -9,7 +9,7 @@ export const GUIDE = [
     'Structure',
     `<ul class="ticks">
 <li><strong>Use real headings.</strong> In Word, apply Heading 1 to your name, Heading 2 to sections and Heading 3 to jobs. Bold text alone isn’t a heading.</li>
-<li><strong>Use one column.</strong> Side columns and text boxes can be read in the wrong order.</li>
+<li><strong>Use one column.</strong> Side columns and text boxes can be read in the wrong order, and some hiring software mixes them up. If you want two columns, use a tool that tags the order, and send a one-column copy to online forms.</li>
 <li><strong>Use real lists.</strong> Let Word make the bullets. Typed hyphens and symbols aren’t announced as a list.</li>
 <li><strong>Don’t lay out with tables.</strong> Line up dates with a tab stop instead.</li>
 <li><strong>Keep contact details in the page.</strong> Screen readers and some hiring systems skip headers and footers.</li>
@@ -21,7 +21,8 @@ export const GUIDE = [
 <li><strong>Use at least 11 point text</strong> where you can, in a plain typeface.</li>
 <li><strong>Keep contrast high.</strong> WCAG 2.1 AA asks for at least 4.5 to 1 for normal text. Light gray dates often fail.</li>
 <li><strong>Don’t rely on color alone,</strong> such as colored dots for skill levels. Say “advanced” or “basic”.</li>
-<li><strong>Skip photos, icons and charts.</strong> Skill bars mean little to anyone, and nothing to a screen reader.</li>
+<li><strong>Skip icons and charts.</strong> Skill bars mean little to anyone, and nothing to a screen reader.</li>
+<li><strong>Think twice about a photo.</strong> Many U.S. employers prefer resumes without one. If you add a photo, give it a short description, such as “Photo of Jordan Rivera”.</li>
 <li><strong>Spell out abbreviations once,</strong> as in “community health assessment (CHA)”. The first reader may work in human resources.</li>
 </ul>`,
   ],
@@ -37,7 +38,7 @@ export const GUIDE = [
   ],
   [
     'Federal jobs',
-    `<p>Since September 27, 2025, USAJOBS accepts only resumes of two pages or less. For each job, give the title, employer, start and end month and year, and hours worked per week. For past federal jobs, add the series and grade.</p>
+    `<p>Since September 27, 2025, USAJOBS accepts only resumes of two pages or less. For each job, give the title, employer, start and end month and year, and hours worked per week. For past federal jobs, add the series and grade. USAJOBS also says to leave out photos.</p>
 <p>Follow the job announcement if it asks for something different. Some agencies also ask applicants not to use text written by AI.</p>`,
   ],
   [
@@ -45,7 +46,7 @@ export const GUIDE = [
     `<ul class="ticks">
 <li><strong>Claim only what you did.</strong> Estimates are fine if you could explain them, such as “about 200 visits a year”.</li>
 <li><strong>Protect clients.</strong> Small numbers, a rare condition and a place name can identify a person together.</li>
-<li><strong>Leave out</strong> your street address, date of birth, Social Security number and photo.</li>
+<li><strong>Leave out</strong> your street address, date of birth and Social Security number.</li>
 <li><strong>Share a disability only if you want to.</strong> It doesn’t belong on a resume unless you choose to put it there. You can ask for an accommodation in the hiring process separately.</li>
 </ul>`,
   ],

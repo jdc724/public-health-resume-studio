@@ -28,10 +28,14 @@ const Resume = (() => {
     'langs',
   ];
 
-  // Designs. Measurements are points on the printed page. All have one column and the same reading order.
+  // Designs. Measurements are points on the printed page. Every design keeps the same
+  // reading order: name, contact details, main sections, then anything in a side column.
   //   head: plain, band (white text on color), tint (pale band), strip (color along the top edge),
   //         double (lines above and below), rule (heavy line below) or side (bar beside the name)
-  //   sec:  plain, under, over, both, thick, short, flank, solid, tint or side
+  //   sec:  plain, under, over, both, thick, short, flank, solid, tint, side or pill
+  //   pic:  where a photo goes: right, left, top, edge (fills the end of the header) or side (side column)
+  //   col:  side column, left or right, with fill solid or tint. Word files put it after the main sections.
+  //   line: jobs along a line with dots.  mono: a badge with initials when there is no photo
   const design = (label, note, font, head, sec, name, h, lead, gap, margin, more = {}) => ({
     label,
     note,
@@ -45,6 +49,7 @@ const Resume = (() => {
     margin,
     center: false,
     centerSec: false,
+    pic: more.center ? 'top' : 'right',
     ...more,
   });
   const MID = { center: true };
@@ -125,7 +130,107 @@ const Resume = (() => {
       ALL_MID,
     ),
     block: design('Block', 'Solid headings, bold look', 'public', 'rule', 'solid', 28, 12, 1.38, 12, 54),
+    portrait: design('Portrait', 'Color header, round photo', 'clear', 'band', 'short', 28, 14, 1.4, 13, 54, {
+      pic: 'left',
+    }),
+    profile: design(
+      'Profile',
+      'Photo above a centered name',
+      'public',
+      'tint',
+      'flank',
+      27,
+      13,
+      1.4,
+      12,
+      58,
+      ALL_MID,
+    ),
+    spotlight: design(
+      'Spotlight',
+      'Large photo at the edge',
+      'public',
+      'band',
+      'thick',
+      32,
+      14,
+      1.4,
+      13,
+      54,
+      {
+        pic: 'edge',
+      },
+    ),
+    monogram: design(
+      'Monogram',
+      'Initials, or your photo',
+      'clear',
+      'plain',
+      'under',
+      28,
+      13.5,
+      1.4,
+      12,
+      56,
+      {
+        pic: 'left',
+        mono: true,
+      },
+    ),
+    sidebar: design(
+      'Sidebar',
+      'Color column on the left',
+      'public',
+      'plain',
+      'plain',
+      27,
+      13.5,
+      1.38,
+      12,
+      42,
+      {
+        pic: 'side',
+        col: 'left',
+        fill: 'solid',
+      },
+    ),
+    split: design('Split', 'Pale column with initials', 'clear', 'plain', 'short', 27, 13.5, 1.38, 12, 42, {
+      pic: 'side',
+      col: 'left',
+      fill: 'tint',
+      mono: true,
+    }),
+    column: design(
+      'Column',
+      'Serif, pale column on the right',
+      'serif',
+      'plain',
+      'under',
+      28,
+      13.5,
+      1.36,
+      12,
+      42,
+      {
+        pic: 'side',
+        col: 'right',
+        fill: 'tint',
+      },
+    ),
+    timeline: design('Timeline', 'Jobs along a line', 'public', 'strip', 'plain', 30, 14.5, 1.4, 13, 56, {
+      line: true,
+    }),
+    pills: design('Pills', 'Rounded color headings', 'clear', 'plain', 'pill', 30, 12, 1.42, 13, 56),
+    poster: design('Poster', 'Oversized name', 'public', 'plain', 'over', 46, 14, 1.4, 14, 54),
   };
+  const GROUPS = [
+    ['With a photo or initials', ['portrait', 'profile', 'spotlight', 'monogram']],
+    ['Two columns', ['sidebar', 'split', 'column']],
+    ['Modern', ['timeline', 'pills', 'poster', 'modern', 'accent', 'minimal', 'clear']],
+    ['Colorful', ['banner', 'softband', 'statement', 'block', 'shaded', 'margin']],
+    ['Traditional', ['classic', 'executive', 'academic', 'journal', 'compact', 'ledger']],
+  ];
+  const ASIDE = ['skills', 'certs', 'langs']; // what a side column holds
   // Every color has at least 7:1 contrast on white, and so does white text on it.
   const COLORS = {
     black: ['Black', '#1c1c1c'],
@@ -171,6 +276,20 @@ const Resume = (() => {
     bullets: [''],
   });
   const newRow = (kind) => Object.fromEntries(FIELDS[kind].map((k) => [k, '']));
+  // A photo keeps its source and crop, so it can be adjusted later. "out" is the square that gets used.
+  const isPhoto = (v, max) =>
+    typeof v === 'string' && v.length < max && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(v);
+  const cleanPhoto = (p) => {
+    if (!p || !isPhoto(p.src, 900000) || !isPhoto(p.out, 400000)) return null;
+    const num = (v, low, high, other) => Math.min(high, Math.max(low, Number.isFinite(v) ? v : other));
+    return {
+      src: p.src,
+      out: p.out,
+      x: num(p.x, 0, 100, 50),
+      y: num(p.y, 0, 100, 50),
+      zoom: num(p.zoom, 1, 3, 1),
+    };
+  };
   const str = (v, max = 4000) => (typeof v === 'string' ? v.slice(0, max) : '');
   const oneOf = (v, list, other) => (list.includes(v) ? v : other);
 
@@ -202,6 +321,7 @@ const Resume = (() => {
       color: oneOf(raw.color, Object.keys(COLORS), 'navy'),
       paper: oneOf(raw.paper, Object.keys(PAPERS), 'letter'),
       size: oneOf(Number(raw.size), SIZES, 11),
+      photo: cleanPhoto(raw.photo),
       order: [...new Set([...saved, ...base])],
       basics: Object.fromEntries(FIELDS.basics.map((k) => [k, str(raw.basics?.[k], 300)])),
       summary: str(raw.summary),
@@ -263,7 +383,15 @@ const Resume = (() => {
       .join('')}`;
   // Class names and style for a web page version of a design.
   const paper = (look) => ({
-    cls: `paper t-${look.font} hd-${look.head} sc-${look.sec}${look.center ? ' mid' : ''}${look.centerSec ? ' mid-sec' : ''}`,
+    cls: [
+      `paper t-${look.font} hd-${look.head} sc-${look.sec} pic-${look.pic}`,
+      look.center && 'mid',
+      look.centerSec && 'mid-sec',
+      look.col && `co co-${look.col} fill-${look.fill}`,
+      look.line && 'line',
+    ]
+      .filter(Boolean)
+      .join(' '),
     css: `--tint:${look.color};--pale:${look.pale};--name:${look.name / 13};--h:${look.h / 11};--lead:${look.lead + 0.04};--gap:${look.gap / 11}`,
   });
 
@@ -363,6 +491,15 @@ const Resume = (() => {
         return body ? [{ id, h: SECTIONS[id], ...body }] : [];
       }),
       author: name,
+      photo: r.photo ? { data: r.photo.out, alt: `Photo of ${name || 'the applicant'}` } : null,
+      initials: STYLES[r.style].mono
+        ? name
+            .split(' ')
+            .filter((w, i, all) => i === 0 || i === all.length - 1)
+            .map((w) => [...w][0] ?? '')
+            .join('')
+            .toUpperCase()
+        : '',
       look: {
         ...STYLES[r.style],
         style: r.style,
@@ -410,25 +547,39 @@ const Resume = (() => {
               : `<span class="blank">${esc(r.t)}</span>`,
         )
         .join('');
-    return `<div class="r-head"><${h(0)} class="r-name">${show(doc.name)}${doc.creds ? `<span>, ${esc(doc.creds)}</span>` : ''}</${h(0)}>
-${doc.contact.length ? `<ul class="r-contact">${doc.contact.map((c) => `<li>${c.url && blank ? `<a href="${esc(c.url)}"${/^http/.test(c.url) ? ' target="_blank" rel="noopener"' : ''}>${esc(c.t)}${/^http/.test(c.url) ? '<span class="vh"> (opens in a new tab)</span>' : ''}</a>` : esc(c.t)}</li>`).join('')}</ul>` : ''}</div>
-${doc.sections
-  .map(
-    (s) =>
-      `<${h(1)} class="r-h"><span>${esc(s.h)}</span></${h(1)}>${(s.paras ?? []).map((p) => `<p>${show(p)}</p>`).join('')}${(
-        s.entries ?? []
-      )
-        .map(
-          (e) =>
-            `<div class="r-entry"><div class="r-top"><${h(2)}>${show(e.title)}</${h(2)}>${e.org.length ? `<p class="r-org">${show(e.org)}</p>` : ''}${e.dates ? `<p class="r-dates">${esc(e.dates)}</p>` : ''}</div>${e.note.length ? `<p>${show(e.note)}</p>` : ''}${e.bullets.length ? `<ul class="r-list">${e.bullets.map((b) => `<li>${show(b)}</li>`).join('')}</ul>` : ''}</div>`,
-        )
-        .join(
-          '',
-        )}${(s.groups ?? []).map((g) => `<p>${g.k ? `<b>${esc(g.k)}:</b> ` : ''}${show(g.v)}</p>`).join('')}${
-        s.items ? `<ul class="r-list">${s.items.map((i) => `<li>${show(i)}</li>`).join('')}</ul>` : ''
-      }`,
-  )
-  .join('\n')}`;
+    const contact = doc.contact.length
+      ? `<ul class="r-contact">${doc.contact
+          .map((c) => {
+            if (!c.url || !blank) return `<li>${esc(c.t)}</li>`;
+            const web = /^http/.test(c.url);
+            return `<li><a href="${esc(c.url)}"${web ? ' target="_blank" rel="noopener"' : ''}>${esc(c.t)}${web ? '<span class="vh"> (opens in a new tab)</span>' : ''}</a></li>`;
+          })
+          .join('')}</ul>`
+      : '';
+    const list = (items) => `<ul class="r-list">${items.map((i) => `<li>${show(i)}</li>`).join('')}</ul>`;
+    const entry = (e) =>
+      `<div class="r-entry"><div class="r-top"><${h(2)}>${show(e.title)}</${h(2)}>${e.org.length ? `<p class="r-org">${show(e.org)}</p>` : ''}${e.dates ? `<p class="r-dates">${esc(e.dates)}</p>` : ''}</div>${e.note.length ? `<p>${show(e.note)}</p>` : ''}${e.bullets.length ? list(e.bullets) : ''}</div>`;
+    const section = (s) =>
+      `<${h(1)} class="r-h"><span>${esc(s.h)}</span></${h(1)}>${[
+        ...(s.paras ?? []).map((p) => `<p>${show(p)}</p>`),
+        ...(s.entries ?? []).map(entry),
+        ...(s.groups ?? []).map((g) => `<p>${g.k ? `<b>${esc(g.k)}:</b> ` : ''}${show(g.v)}</p>`),
+        s.items ? list(s.items) : '',
+      ].join('')}`;
+    const name = `<${h(0)} class="r-name">${show(doc.name)}${doc.creds ? `<span>, ${esc(doc.creds)}</span>` : ''}</${h(0)}>`;
+    const pic = doc.photo
+      ? `<img class="r-pic" src="${esc(doc.photo.data)}" alt="${esc(doc.photo.alt)}">`
+      : doc.initials
+        ? `<span class="r-pic r-mono" aria-hidden="true">${esc(doc.initials)}</span>`
+        : '';
+    if (!doc.look.col)
+      return `<div class="r-head"><div>${name}${contact}</div>${pic}</div>${doc.sections.map(section).join('\n')}`;
+    const part = (aside) =>
+      doc.sections
+        .filter((s) => ASIDE.includes(s.id) === aside)
+        .map(section)
+        .join('\n');
+    return `<div class="r-cols"><div class="r-head">${name}</div><div class="r-aux">${contact}${pic}</div><div class="r-main">${part(false)}</div><div class="r-side">${part(true)}</div></div>`;
   }
 
   /* ---------- checks ---------- */
@@ -481,6 +632,10 @@ ${doc.sections
         `${FONTS[doc.look.font].label} doesn’t have ${layout.missing.join(' ')}. ${doc.look.font === 'clear' ? 'Choose another typeface, or download the Word file.' : 'Download the Word file instead, or change the spelling.'}`,
         'font',
       );
+
+    if (r.photo && federal) fix('Remove the photo. USAJOBS says to leave photos out.', 'photo');
+    if (doc.look.col && federal)
+      better('Choose a design with one column. Federal hiring staff recommend it.', 'style');
 
     const openers = {};
     for (const kind of ENTRIES)
@@ -580,6 +735,8 @@ ${doc.sections
     STYLES,
     COLORS,
     FONTS,
+    GROUPS,
+    ASIDE,
     paper,
     PAPERS,
     SIZES,

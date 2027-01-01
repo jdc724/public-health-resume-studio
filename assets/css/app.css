@@ -315,6 +315,149 @@ header nav a[aria-current] {
   justify-content: center;
 }
 /* headers */
+.r-head:has(> .r-pic) {
+  display: flex;
+  gap: 1.3em;
+  align-items: center;
+  justify-content: space-between;
+}
+.pic-left .r-head:has(> .r-pic) {
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+}
+.pic-top .r-head:has(> .r-pic) {
+  flex-direction: column-reverse;
+  justify-content: center;
+  gap: 0.5em;
+}
+.r-pic {
+  flex: none;
+  display: block;
+  width: 6.6em;
+  height: 6.6em;
+  border-radius: 50%;
+  object-fit: cover;
+  overflow: hidden;
+}
+.r-pic svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.r-mono {
+  display: grid;
+  place-items: center;
+  background: var(--tint);
+  color: #fff;
+  font-weight: 700;
+}
+.r-mono::first-line {
+  font-size: 2.4em;
+}
+.pic-edge .r-head {
+  position: relative;
+}
+.pic-edge .r-head:has(> .r-pic) {
+  min-height: 11em;
+  padding-inline-end: 12.5em;
+}
+.pic-edge .r-pic {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 11em;
+  height: 100%;
+  border-radius: 0;
+}
+/* two columns: name, contact details, main sections, side sections */
+.paper.co {
+  padding: 0;
+  container-type: inline-size;
+}
+.r-cols {
+  display: grid;
+  grid-template: 'aux head' auto 'aux main' auto 'side main' 1fr / 35% minmax(0, 1fr);
+  min-height: 100%;
+}
+.co-right .r-cols {
+  grid-template: 'head aux' auto 'main aux' auto 'main side' 1fr / minmax(0, 1fr) 35%;
+}
+.r-cols > .r-head {
+  grid-area: head;
+  padding: var(--pad) var(--pad) 0;
+}
+.r-main {
+  grid-area: main;
+  padding: 0 var(--pad) var(--pad);
+}
+.r-aux {
+  grid-area: aux;
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  padding: var(--pad) calc(var(--pad) * 0.5) 0;
+}
+.r-aux .r-contact {
+  display: block;
+  font-size: 0.93em;
+}
+.r-aux .r-pic {
+  align-self: center;
+  width: 8.5em;
+  height: 8.5em;
+  margin-bottom: 0.7em;
+}
+.r-side {
+  grid-area: side;
+  padding: 0 calc(var(--pad) * 0.5) var(--pad);
+}
+.r-aux,
+.r-side {
+  background: var(--pale);
+}
+.fill-solid :is(.r-aux, .r-side) {
+  --acc: #fff;
+  background: var(--tint);
+  color: #fff;
+}
+.paper.fill-solid .r-side .r-h {
+  color: #fff;
+}
+.fill-solid .r-mono {
+  background: #fff;
+  color: var(--tint);
+}
+@container (max-width: 480px) {
+  .paper:not(.sketch) .r-cols {
+    display: block;
+  }
+  .paper:not(.sketch) .r-side {
+    padding-top: 1px;
+  }
+  .paper:not(.sketch) .r-aux {
+    padding-block: var(--pad);
+    margin-top: 14px;
+  }
+}
+/* jobs along a line */
+.line .r-entry {
+  position: relative;
+  border-inline-start: 2px solid var(--tint);
+  margin-inline-start: 5px;
+  padding: 0 0 12px 18px;
+}
+.line .r-entry + .r-entry {
+  margin-top: 0;
+}
+.line .r-entry::before {
+  content: '';
+  position: absolute;
+  left: -7px;
+  top: 0.4em;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--tint);
+}
 .hd-band .r-head,
 .hd-tint .r-head {
   margin: calc(var(--pad) * -1) calc(var(--pad) * -1) 0;
@@ -400,6 +543,13 @@ header nav a[aria-current] {
   background: var(--tint);
   color: #fff;
 }
+.sc-pill .r-h > span {
+  display: inline-block;
+  background: var(--tint);
+  color: #fff;
+  border-radius: 2em;
+  padding: 0.15em 0.85em;
+}
 .sc-flank .r-h {
   display: flex;
   align-items: center;
@@ -445,6 +595,9 @@ header nav a[aria-current] {
   font-weight: 700;
 }
 /* the design picker */
+.designs > h3 {
+  margin-top: 26px;
+}
 .designs > div {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 136px), 1fr));
@@ -502,7 +655,49 @@ header nav a[aria-current] {
   border: 1px solid #c8cedd;
   font-size: 7px;
 }
-.sketch .r-head,
+.sketch :is(.r-main, .r-side, .r-entry) {
+  display: block;
+}
+.sketch .r-cols {
+  height: 100%;
+}
+.sketch.line .r-entry {
+  margin: 4px 0 0 3px;
+  padding: 1px 0 3px 7px;
+  border-width: 1px;
+}
+.sketch.line .r-entry::before {
+  left: -3px;
+  top: 0;
+  width: 5px;
+  height: 5px;
+}
+.sketch .r-aux {
+  justify-content: flex-start;
+  flex-direction: column;
+}
+.sketch .r-aux .r-pic {
+  width: 4em;
+  height: 4em;
+  margin: 0 auto 3px;
+}
+.sketch .r-head > .r-pic {
+  width: 4.4em;
+  height: 4.4em;
+}
+.sketch.pic-edge .r-head > .r-pic {
+  width: 6.5em;
+  height: 100%;
+}
+.sketch.pic-edge .r-head {
+  min-height: 7em;
+  padding-inline-end: 7em;
+}
+.sketch .r-head:has(.r-pic) {
+  gap: 0.8em;
+}
+.sketch .r-head:not(:has(> .r-pic)),
+.sketch .r-head > span:not(.r-pic),
 .sketch .r-name,
 .sketch .r-h,
 .sketch .ln {
@@ -510,6 +705,16 @@ header nav a[aria-current] {
 }
 .sc-flank.sketch .r-h {
   display: flex;
+}
+.paper.sketch .r-name {
+  font-size: min(calc(var(--name) * 1em), 19px);
+  white-space: nowrap;
+}
+.paper.sketch:is(.pic-edge, .pic-left, .co) .r-name {
+  font-size: 12px;
+}
+.sketch.co {
+  --pad: 9px;
 }
 .sketch .ln {
   height: 2px;
@@ -519,6 +724,9 @@ header nav a[aria-current] {
 .sketch .ln:last-child {
   width: 70%;
 }
+.fill-solid.sketch :is(.r-aux, .r-side) .ln {
+  background: #ffffffb0;
+}
 .sketch .r-head .ln {
   width: 55%;
   background: currentColor;
@@ -526,6 +734,26 @@ header nav a[aria-current] {
 }
 .mid.sketch .r-head .ln {
   margin-inline: auto;
+}
+.photo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  margin-top: 14px;
+}
+.photo img {
+  width: 132px;
+  height: 132px;
+  border-radius: 12px;
+}
+.photo > div {
+  flex: 1 1 220px;
+  display: grid;
+}
+.photo input {
+  width: 100%;
+  height: 32px;
+  accent-color: var(--acc);
 }
 .swatches {
   display: grid;
@@ -1138,6 +1366,12 @@ footer nav a {
   }
   .r-top {
     display: block;
+  }
+  .pic-edge .r-head:has(> .r-pic) {
+    padding-inline-end: 8.5em;
+  }
+  .pic-edge .r-pic {
+    width: 7.5em;
   }
   .rows a {
     display: block;

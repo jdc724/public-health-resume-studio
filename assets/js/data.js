@@ -625,6 +625,12 @@ const SRC = {
     'Guidance',
     'https://www.nist.gov/careers/application-tips/section-4-resume-tips',
   ],
+  usajobs: [
+    'What should I leave out of my resume?',
+    'USAJOBS Help Center',
+    'Guidance',
+    'https://help.usajobs.gov/faq/application/documents/resume/what-to-leave-out',
+  ],
   wcag: ['Web Content Accessibility Guidelines 2.1', 'W3C', 'Standard', 'https://www.w3.org/TR/WCAG21/'],
   pac: ['PAC, the PDF Accessibility Checker', 'axes4', 'Tool', 'https://pac.pdf-accessibility.org/'],
 };

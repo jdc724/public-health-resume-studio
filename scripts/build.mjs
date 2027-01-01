@@ -227,7 +227,7 @@ out.set(
     cta: '<a class="cta" href="../">Build a resume</a>',
     main: `${list(GUIDE, ([h, body]) => `<h2>${esc(h)}</h2>\n${body}`)}
 <h2>Sources</h2>
-${sources(['wcag', 'pac', 'opm', 'applicant', 'nist'])}`,
+${sources(['wcag', 'pac', 'opm', 'applicant', 'usajobs', 'nist'])}`,
   }),
 );
 

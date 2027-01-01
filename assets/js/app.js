@@ -67,6 +67,7 @@
     pubs: 6,
     style: 8,
     font: 8,
+    photo: 8,
   };
   const linkTo = (f) => `./#build/${current.id}/${STEP_OF[f.split('.')[0]]}/${f}`;
 
@@ -218,26 +219,121 @@ ${area('pubs', SECTIONS.pubs, { help: 'One on each line.', rows: 3 })}`;
   }
 
   // A small picture of each design, drawn with the same styles as the preview.
-  const sketch = (look) => {
+  const sketch = (look, id) => {
     const { cls, css } = Resume.paper(look);
+    const lines = (n) => '<span class="ln"></span>'.repeat(n);
     const section = (title, n) =>
-      `<span class="r-h"><span>${title}</span></span>${'<span class="ln"></span>'.repeat(n)}`;
-    return `<span class="${cls} sketch" style="${css.replace(/--(tint|pale):[^;]+;/g, '')}" aria-hidden="true"><span class="r-head"><span class="r-name">Jo Rivera</span><span class="ln"></span></span>${section('Summary', 2)}${section('Experience', 4)}</span>`;
+      `<span class="r-h"><span>${title}</span></span>${look.line && n > 2 ? `<span class="r-entry">${lines(n)}</span>` : lines(n)}`;
+    const name = '<span class="r-name">Jo Rivera</span>';
+    const photo = Resume.GROUPS[0][1].concat('sidebar', 'split', 'column').includes(id);
+    const pic = !photo
+      ? ''
+      : look.mono
+        ? '<span class="r-pic r-mono">JR</span>'
+        : '<span class="r-pic"><svg viewBox="0 0 40 40" preserveAspectRatio="xMidYMax slice"><path d="M0 0h40v40H0z" fill="#d5dae6"/><circle cx="20" cy="16" r="8" fill="#7d879f"/><path d="M4 42c0-22 32-22 32 0z" fill="#7d879f"/></svg></span>';
+    const body = look.col
+      ? `<span class="r-cols"><span class="r-head">${name}</span><span class="r-aux">${pic}${lines(2)}</span><span class="r-main">${section('Experience', 6)}</span><span class="r-side">${section('Skills', 4)}</span></span>`
+      : `<span class="r-head"><span>${name}<span class="ln"></span></span>${pic}</span>${section('Summary', 2)}${section('Experience', 4)}`;
+    return `<span class="${cls} sketch" style="${css.replace(/--(tint|pale):[^;]+;/g, '')}" aria-hidden="true">${body}</span>`;
   };
   const designs = () =>
-    `<fieldset class="q designs" id="f-style"><legend>Choose a design</legend><p class="help">All of them have one column and read in the same order with a screen reader.</p><div>${Object.entries(
-      Resume.STYLES,
-    )
-      .map(
-        ([k, d]) =>
-          `<label>${sketch(d)}<span><input type="radio" name="f-style" data-f="style" value="${k}"${current.style === k ? ' checked' : ''}><b>${d.label}</b></span><small>${d.note}</small></label>`,
-      )
-      .join('')}</div></fieldset>`;
+    `<fieldset class="q designs" id="f-style"><legend>Choose a design</legend><p class="help">A photo works with any of them. For online applications, one column is safer, because some hiring software mixes up two.</p>${Resume.GROUPS.map(
+      ([title, ids]) =>
+        `<h3>${title}</h3><div>${ids
+          .map((k) => {
+            const d = Resume.STYLES[k];
+            return `<label>${sketch(d, k)}<span><input type="radio" name="f-style" data-f="style" value="${k}"${current.style === k ? ' checked' : ''}><b>${d.label}</b></span><small>${d.note}</small></label>`;
+          })
+          .join('')}</div>`,
+    ).join('')}</fieldset>`;
+
+  /* ---------- photo ---------- */
+  const SLIDERS = [
+    ['zoom', 'Zoom', 1, 3, 0.05],
+    ['x', 'Left or right', 0, 100, 1],
+    ['y', 'Up or down', 0, 100, 1],
+  ];
+  const photoBox = () => {
+    const p = current.photo;
+    const file = (label) =>
+      `<span class="btn file"><label for="f-photo">${label}</label><input type="file" id="f-photo" accept="image/jpeg,image/png,image/webp" aria-describedby="photo-h"></span>`;
+    return `<fieldset class="q" id="photo-box"><legend>Photo (optional)</legend><p class="help" id="photo-h">${
+      current.setting === 'federal'
+        ? 'Leave this out for federal jobs. USAJOBS says not to include a photo.'
+        : 'Many U.S. employers prefer resumes without one, to keep hiring fair. Add one only if it’s usual where you’re applying.'
+    } Your photo stays in this browser.</p>${
+      p
+        ? `<div class="photo"><img src="${esc(p.out)}" alt="Your photo as it will appear" id="photo-now"><div>${SLIDERS.map(
+            ([k, label, low, high, by]) =>
+              `<label for="photo-${k}">${label}</label><input type="range" id="photo-${k}" data-crop="${k}" min="${low}" max="${high}" step="${by}" value="${p[k]}">`,
+          ).join(
+            '',
+          )}</div></div><div class="row">${file('Change photo')}<button type="button" id="photo-off">Remove photo</button></div>`
+        : `<div class="row">${file('Add a photo')}</div>`
+    }<p id="photo-note" class="mut" role="status"></p></fieldset>`;
+  };
+  // Redrawing the picture on a canvas also drops hidden details such as where it was taken.
+  function toJpeg(image, [sx, sy, sw, sh], w, h) {
+    const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h });
+    const c = canvas.getContext('2d');
+    c.fillStyle = '#fff';
+    c.fillRect(0, 0, w, h);
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(image, sx, sy, sw, sh, 0, 0, w, h);
+    return canvas.toDataURL('image/jpeg', 0.86);
+  }
+  function crop(image, { x, y, zoom }) {
+    const side = Math.min(image.width, image.height) / zoom;
+    return toJpeg(
+      image,
+      [((image.width - side) * x) / 100, ((image.height - side) * y) / 100, side, side],
+      480,
+      480,
+    );
+  }
+  const loadImage = async (src) => {
+    const image = new Image();
+    image.src = src;
+    await image.decode();
+    return image;
+  };
+  async function addPhoto(file) {
+    const r = current;
+    try {
+      const url = URL.createObjectURL(file);
+      const image = await loadImage(url);
+      const scale = Math.min(1, 900 / Math.max(image.width, image.height));
+      const size = [image.width, image.height].map((n) => Math.max(1, Math.round(n * scale)));
+      const src = toJpeg(image, [0, 0, image.width, image.height], ...size);
+      URL.revokeObjectURL(url);
+      // Faces are usually above the middle of a tall picture.
+      const at = { x: 50, y: size[1] > size[0] ? 20 : 50, zoom: 1 };
+      r.photo = { src, ...at, out: crop(await loadImage(src), at) };
+      if (r !== current) return;
+      save();
+      redraw('photo-zoom');
+      say('Photo added');
+    } catch {
+      $('photo-note').textContent = 'That picture could not be opened. Try a JPEG or PNG file.';
+    }
+  }
+  let cropping = 0;
+  async function adjustPhoto() {
+    const p = current.photo;
+    const turn = ++cropping;
+    const image = await loadImage(p.src);
+    if (turn !== cropping || current?.photo !== p) return;
+    p.out = crop(image, p);
+    $('photo-now').src = p.out;
+    save();
+    drawPaper();
+  }
+
   const designStep = () => {
     const filled = new Set(Resume.build(current).sections.map((s) => s.id));
     const order = current.order;
     const own = Resume.FONTS[Resume.STYLES[current.style].font].label;
-    return `${designs()}${choice(
+    return `${designs()}${photoBox()}${choice(
       'color',
       'Color',
       Object.entries(Resume.COLORS).map(([k, [t, c]]) => [k, t, c]),
@@ -260,7 +356,7 @@ ${area('pubs', SECTIONS.pubs, { help: 'One on each line.', rows: 3 })}`;
       'Paper',
       Object.entries(Resume.PAPERS).map(([k, [t]]) => [k, t]),
     )}
-<h3 id="h-order">Section order</h3><p class="help">Put what matters most for this job near the top.</p><ol class="order" aria-labelledby="h-order">${order
+<h3 id="h-order">Section order</h3><p class="help">Put what matters most for this job near the top.<span id="order-help"${Resume.STYLES[current.style].col ? '' : ' hidden'}> In this design, skills, licenses and languages go in the side column. Word files have one column.</span></p><ol class="order" aria-labelledby="h-order">${order
       .map(
         (s, i) =>
           `<li><span>${SECTIONS[s]}${filled.has(s) ? '' : ' <span class="mut">(empty)</span>'}</span><div class="tools">${tool('up', `order.${i}`, `Move ${SECTIONS[s]} up`, i === 0)}${tool('down', `order.${i}`, `Move ${SECTIONS[s]} down`, i === order.length - 1)}</div></li>`,
@@ -360,6 +456,17 @@ ${area('pubs', SECTIONS.pubs, { help: 'One on each line.', rows: 3 })}`;
   form.onsubmit = (e) => e.preventDefault();
   form.addEventListener('input', (e) => {
     const t = e.target;
+    if (t.type === 'file') {
+      const file = t.files[0];
+      t.value = '';
+      if (file) addPhoto(file);
+      return;
+    }
+    if (t.dataset.crop) {
+      current.photo[t.dataset.crop] = Number(t.value);
+      adjustPhoto();
+      return;
+    }
     const path = t.dataset.f;
     if (t.dataset.d) {
       const p = t.dataset.d;
@@ -377,6 +484,7 @@ ${area('pubs', SECTIONS.pubs, { help: 'One on each line.', rows: 3 })}`;
     if (path === 'setting') return redraw(t.id);
     if (path === 'name') $('h-build').textContent = t.value || 'My resume';
     if (path === 'posting') drawMatch();
+    if (path === 'style') $('order-help').hidden = !Resume.STYLES[t.value].col;
     if (path === 'style')
       form.querySelector('#f-font .opt > span').textContent =
         `The design’s own (${Resume.FONTS[Resume.STYLES[t.value].font].label})`;
@@ -435,6 +543,13 @@ ${area('pubs', SECTIONS.pubs, { help: 'One on each line.', rows: 3 })}`;
     );
   };
   form.addEventListener('click', (e) => {
+    if (e.target.id === 'photo-off') {
+      current.photo = null;
+      save();
+      redraw('f-photo');
+      say('Photo removed');
+      return;
+    }
     const t = e.target.closest('button[data-act]');
     if (!t) return;
     const { act, p } = t.dataset;
@@ -716,7 +831,9 @@ ${area('pubs', SECTIONS.pubs, { help: 'One on each line.', rows: 3 })}`;
       new Blob([JSON.stringify({ app: KEY, ...S }, null, 1)], { type: 'application/json' }),
       'resume-studio-backup.json',
     );
-    backupNote('Backup downloaded. It contains your contact details, so keep it somewhere private.');
+    backupNote(
+      'Backup downloaded. It contains your contact details and photos, so keep it somewhere private.',
+    );
   };
   $('restore').onchange = async (e) => {
     const file = e.target.files[0];

@@ -1,7 +1,7 @@
 // Exports resumes in every style to samples/ so the files can be checked:
 //   npm run samples && scripts/check-pdf.sh
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { Docx, EXAMPLES, Pdf, ROLES, Resume, fonts } from './content.mjs';
+import { Docx, EXAMPLES, PHOTO, Pdf, ROLES, Resume, fonts } from './content.mjs';
 
 const out = new URL('../samples/', import.meta.url);
 rmSync(out, { recursive: true, force: true });
@@ -42,6 +42,7 @@ const samples = {
   },
 };
 for (const [id, ex] of Object.entries(EXAMPLES)) samples[id] = ex;
+samples.photo = { ...EXAMPLES.nurse, photo: PHOTO };
 
 const styles = Object.keys(Resume.STYLES);
 const colors = Object.keys(Resume.COLORS);

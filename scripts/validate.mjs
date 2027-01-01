@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CREDS, EXAMPLES, PHRASES, Pdf, ROLES, Resume, SRC, TERMS, fonts } from './content.mjs';
+import { CREDS, EXAMPLES, PHOTO, PHRASES, Pdf, ROLES, Resume, SRC, TERMS, fonts } from './content.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const errors = [];
@@ -53,7 +53,16 @@ for (const color of Object.keys(Resume.COLORS)) {
   for (const text of [look.color, '#0a4f9e', '#1c1c21'])
     need(pairs(text, look.pale) >= 5, `${color}: ${text} on its pale background is below 5 to 1`);
 }
-need(new Set(Object.values(Resume.STYLES).map((s) => s.label)).size >= 16, 'Design names must be unique');
+need(
+  Resume.GROUPS.flatMap((g) => g[1])
+    .sort()
+    .join() === Object.keys(Resume.STYLES).sort().join(),
+  'Every design belongs to one group',
+);
+need(
+  new Set(Object.values(Resume.STYLES).map((s) => s.label)).size === Object.keys(Resume.STYLES).length,
+  'Design names must be unique',
+);
 
 /* ---------- checks and matching ---------- */
 const texts = (raw, layout) => Resume.check(Resume.clean(raw), layout, today).map((c) => c.text);
@@ -87,6 +96,13 @@ quiet(job({ bullets: ['Served 4 Title I schools and 2 Level I trauma centers'] }
 says({ certs: [{ name: 'RN', exp: '2026-11' }] }, /has expired/);
 quiet({ certs: [{ name: 'RN', exp: '2026-12' }] }, /has expired/);
 says({ setting: 'federal' }, /USAJOBS accepts two/, { pages: 3, fill: 0.5 });
+says({ setting: 'federal', photo: PHOTO }, /leave photos out/);
+quiet({ photo: PHOTO }, /leave photos out/);
+says({ setting: 'federal', style: 'sidebar' }, /one column/);
+need(
+  Resume.clean({ photo: { ...PHOTO, out: 'data:image/jpeg;base64,x" onerror="' } }).photo === null,
+  'Unsafe photo data is refused',
+);
 says({ summary: 'SSN 123-45-6789' }, /Social Security/);
 
 const match = (posting, raw) => Resume.match(Resume.clean({ posting, ...raw }));

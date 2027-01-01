@@ -3,3 +3,4 @@
 *.woff2 binary
 roles/*.html linguist-generated
 sitemap.xml linguist-generated
+*.jpg binary

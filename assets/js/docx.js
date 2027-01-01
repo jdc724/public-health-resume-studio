@@ -28,7 +28,7 @@ const Docx = (() => {
     };
     for (const [name, body] of files) {
       const n = enc.encode(name);
-      const data = enc.encode(body);
+      const data = typeof body === 'string' ? enc.encode(body) : body;
       const sum = crc(data);
       const common = (v, o) => {
         v.setUint16(o, 20, true);
@@ -71,13 +71,20 @@ const Docx = (() => {
 
   /* ---------- document parts ---------- */
   const W =
-    'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+    'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
   const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
   const run = (t, pr = '') =>
     `<w:r>${pr ? `<w:rPr>${pr}</w:rPr>` : ''}<w:t xml:space="preserve">${x(t)}</w:t></w:r>`;
   const runs = (list, pr = '') =>
     list.map((r) => run(r.t, pr + (r.kind === 'blank' ? '<w:highlight w:val="yellow"/>' : ''))).join('');
   const para = (style, inner) => `<w:p><w:pPr><w:pStyle w:val="${style}"/></w:pPr>${inner}</w:p>`;
+
+  // Word gets one column, because side columns there need tables or text boxes, which read badly.
+  // The header takes the column's color instead.
+  const headOf = (look) => (look.col ? { solid: 'band', tint: 'tint' }[look.fill] : look.head);
+  // A photo in line with the text, so it has a clear place in the reading order.
+  const picture = ({ alt }, round) =>
+    `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="1005840" cy="1005840"/><wp:docPr id="1" name="Photo" descr="${x(alt)}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="Photo" descr="${x(alt)}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="photo"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1005840" cy="1005840"/></a:xfrm><a:prstGeom prst="${round ? 'ellipse' : 'rect'}"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
 
   // Sizes are half points, spacing is twentieths of a point.
   function styles({ look, size, color, pale, width, font }) {
@@ -93,8 +100,11 @@ const Docx = (() => {
     const shade = (fill) => `<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>`;
     // Borders in the fill color give a shaded block its padding.
     const block = (fill, n) =>
-      borders(['top', 'left', 'bottom', 'right'].map((side) => [side, 4, n, fill])) + shade(fill);
-    const banded = { band: block(color, 8), tint: block(pale, 8) }[look.head];
+      borders([
+        ...['top', 'left', 'bottom', 'right'].map((side) => [side, 4, n, fill]),
+        ['between', 4, 0, fill],
+      ]) + shade(fill);
+    const banded = { band: block(color, 8), tint: block(pale, 8) }[headOf(look)];
     const bar = look.head === 'side' ? borders([['left', 36, 8]]) : '';
     const nameBox =
       banded ?? (bar || borders({ strip: [['top', 48, 12]], double: [['top', 12, 8]] }[look.head] ?? []));
@@ -103,6 +113,7 @@ const Docx = (() => {
     const secBox =
       {
         solid: block(color, 2),
+        pill: block(color, 2),
         tint: block(pale, 2),
       }[look.sec] ??
       borders(
@@ -119,14 +130,15 @@ const Docx = (() => {
           side: [['left', 32, 6]],
         }[look.sec] ?? [],
       );
-    const nameColor = look.head === 'band' ? 'FFFFFF' : color;
-    const secColor = look.sec === 'solid' ? 'FFFFFF' : color;
-    const white = look.head === 'band' ? '<w:rPr><w:color w:val="FFFFFF"/></w:rPr>' : '';
+    const nameColor = headOf(look) === 'band' ? 'FFFFFF' : color;
+    const secColor = ['solid', 'pill'].includes(look.sec) ? 'FFFFFF' : color;
+    const white = headOf(look) === 'band' ? '<w:rPr><w:color w:val="FFFFFF"/></w:rPr>' : '';
     return `${HEAD}<w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:eastAsia="${font}" w:cs="${font}"/><w:sz w:val="${size * 2}"/><w:szCs w:val="${size * 2}"/><w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="${line}" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>
 <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>
 <w:style w:type="character" w:default="1" w:styleId="DefaultParagraphFont"><w:name w:val="Default Paragraph Font"/></w:style>
 <w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/>${nameBox}<w:spacing w:after="${banded || bar ? 0 : 60}" w:line="240" w:lineRule="auto"/>${center}<w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:color w:val="${nameColor}"/><w:sz w:val="${name}"/><w:szCs w:val="${name}"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:customStyle="1" w:styleId="Contact"><w:name w:val="Contact"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr>${contactBox}<w:spacing w:after="${banded ? 120 : 0}"/>${center}</w:pPr>${white}</w:style>
+<w:style w:type="paragraph" w:customStyle="1" w:styleId="Photo"><w:name w:val="Photo"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/>${banded ?? bar}<w:spacing w:after="${banded ? 0 : 80}" w:line="240" w:lineRule="auto"/>${center}</w:pPr></w:style>
 <w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/>${secBox}<w:spacing w:before="${look.gap * 20}" w:after="80" w:line="240" w:lineRule="auto"/>${mid(look.centerSec)}<w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:color w:val="${secColor}"/><w:sz w:val="${h}"/><w:szCs w:val="${h}"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:outlineLvl w:val="2"/></w:pPr><w:rPr><w:b/></w:rPr></w:style>
 <w:style w:type="paragraph" w:customStyle="1" w:styleId="Employer"><w:name w:val="Employer and dates"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:tabs><w:tab w:val="right" w:pos="${width}"/></w:tabs></w:pPr></w:style>
@@ -145,9 +157,10 @@ const Docx = (() => {
     const links = [];
     const link = (c) => {
       links.push(c.url);
-      return `<w:hyperlink r:id="link${links.length}" w:tooltip="${x(c.about)}"><w:r><w:rPr><w:rStyle w:val="Hyperlink"/>${look.head === 'band' ? '<w:color w:val="FFFFFF"/>' : ''}</w:rPr><w:t>${x(c.t)}</w:t></w:r></w:hyperlink>`;
+      return `<w:hyperlink r:id="link${links.length}" w:tooltip="${x(c.about)}"><w:r><w:rPr><w:rStyle w:val="Hyperlink"/>${headOf(look) === 'band' ? '<w:color w:val="FFFFFF"/>' : ''}</w:rPr><w:t>${x(c.t)}</w:t></w:r></w:hyperlink>`;
     };
     const body = [
+      ...(doc.photo ? [para('Photo', picture(doc.photo, look.pic !== 'edge'))] : []),
       para('Heading1', runs(doc.name) + (doc.creds ? run(`, ${doc.creds}`, '<w:b w:val="0"/>') : '')),
     ];
     if (doc.contact.length)
@@ -181,7 +194,7 @@ const Docx = (() => {
     return zip([
       [
         '[Content_Types].xml',
-        `${HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${type('/word/document.xml', `${wml}document.main`)}${type('/word/styles.xml', `${wml}styles`)}${type('/word/numbering.xml', `${wml}numbering`)}${type('/word/settings.xml', `${wml}settings`)}${type('/word/footer1.xml', `${wml}footer`)}${type('/word/footer2.xml', `${wml}footer`)}${type('/docProps/core.xml', 'package.core-properties')}</Types>`,
+        `${HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/>${type('/word/document.xml', `${wml}document.main`)}${type('/word/styles.xml', `${wml}styles`)}${type('/word/numbering.xml', `${wml}numbering`)}${type('/word/settings.xml', `${wml}settings`)}${type('/word/footer1.xml', `${wml}footer`)}${type('/word/footer2.xml', `${wml}footer`)}${type('/docProps/core.xml', 'package.core-properties')}</Types>`,
       ],
       [
         '_rels/.rels',
@@ -207,6 +220,14 @@ const Docx = (() => {
         }),
       ],
       ['word/numbering.xml', NUMBERING],
+      ...(doc.photo
+        ? [
+            [
+              'word/media/photo.jpg',
+              Uint8Array.from(atob(doc.photo.data.split(',')[1]), (c) => c.charCodeAt(0)),
+            ],
+          ]
+        : []),
       [
         'word/settings.xml',
         `${HEAD}<w:settings ${W}><w:defaultTabStop w:val="720"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`,
@@ -218,7 +239,7 @@ const Docx = (() => {
       ['word/footer2.xml', `${HEAD}<w:ftr ${W}>${para('Footer', '')}</w:ftr>`],
       [
         'word/_rels/document.xml.rels',
-        `${HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="styles" Type="${REL}styles" Target="styles.xml"/><Relationship Id="numbering" Type="${REL}numbering" Target="numbering.xml"/><Relationship Id="settings" Type="${REL}settings" Target="settings.xml"/><Relationship Id="footer" Type="${REL}footer" Target="footer1.xml"/><Relationship Id="blank" Type="${REL}footer" Target="footer2.xml"/>${links.map((u, i) => `<Relationship Id="link${i + 1}" Type="${REL}hyperlink" Target="${x(u)}" TargetMode="External"/>`).join('')}</Relationships>`,
+        `${HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="styles" Type="${REL}styles" Target="styles.xml"/><Relationship Id="numbering" Type="${REL}numbering" Target="numbering.xml"/><Relationship Id="settings" Type="${REL}settings" Target="settings.xml"/><Relationship Id="footer" Type="${REL}footer" Target="footer1.xml"/><Relationship Id="blank" Type="${REL}footer" Target="footer2.xml"/>${doc.photo ? `<Relationship Id="photo" Type="${REL}image" Target="media/photo.jpg"/>` : ''}${links.map((u, i) => `<Relationship Id="link${i + 1}" Type="${REL}hyperlink" Target="${x(u)}" TargetMode="External"/>`).join('')}</Relationships>`,
       ],
     ]);
   }

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { ROLES, Resume } from './content.mjs';
 import { serve } from './serve.mjs';
@@ -136,6 +137,35 @@ try {
   assert.ok(await page.locator('#paper.hd-band.t-clear').count(), 'a chosen typeface wins');
   await page.keyboard.press('ArrowUp');
   assert.ok(await page.locator('#paper.t-serif').count(), 'arrow keys move between choices');
+
+  // photo: add, adjust, check, remove
+  const face = {
+    name: 'me.jpg',
+    mimeType: 'image/jpeg',
+    buffer: readFileSync(new URL('sample-photo.jpg', import.meta.url)),
+  };
+  await page.setInputFiles('#f-photo', { ...face, name: 'x.jpg', buffer: Buffer.from('not a picture') });
+  await page.waitForFunction(() =>
+    /could not be opened/.test(document.querySelector('#photo-note')?.textContent),
+  );
+  await page.setInputFiles('#f-photo', face);
+  await until(page, 'photo-zoom');
+  const before = await page.getAttribute('#paper .r-pic', 'src');
+  for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight');
+  await page.waitForFunction((old) => document.querySelector('#paper .r-pic').src !== old, before);
+  assert.match(await page.getAttribute('#paper .r-pic', 'alt'), /^Photo of Ana/);
+  await page.check('#f-style input[value=sidebar]');
+  assert.ok(await page.isVisible('#order-help'));
+  await step(page, 9);
+  await page.waitForFunction(() => /leave photos out/.test(document.querySelector('#checks')?.textContent));
+  const withPhoto = await save(page, '#d-pdf');
+  assert.match(withPhoto.bytes.toString('latin1'), /\/S \/Figure.*\/Alt </, 'the photo has a description');
+  assert.match((await save(page, '#d-word')).bytes.toString('latin1'), /word\/media\/photo\.jpg/);
+  await step(page, 8);
+  await page.click('#photo-off');
+  await until(page, 'f-photo');
+  assert.equal(await page.locator('#paper .r-pic').count(), 0);
+  await page.check('#f-style input[value=compact]');
   await page.click('#down-order-0');
   assert.equal(await page.locator('#paper .r-h').first().innerText(), 'Experience');
 
@@ -236,7 +266,9 @@ try {
         if (n === 7) await view.fill('#f-posting', 'Requires SQL, RN and immunization experience.');
         if (n === 8)
           await view.check(`#f-style input[value=${start.includes('new') ? 'modern' : 'compact'}]`);
-        if (n === 8 && start.includes('nurse'))
+        if (n === 8 && start.includes('nurse')) {
+          await view.setInputFiles('#f-photo', fileURLToPath(new URL('sample-photo.jpg', import.meta.url)));
+          await until(view, 'photo-zoom');
           for (const [i, style] of Object.keys(Resume.STYLES).entries()) {
             const colors = Object.keys(Resume.COLORS);
             await view.check(`#f-style input[value=${style}]`);
@@ -244,6 +276,7 @@ try {
             await audit(view, `${style} ${at}`);
             views++;
           }
+        }
         await view.waitForTimeout(250);
         await audit(view, `${start} step ${n} ${at}`);
         views++;

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0 (2027-01-01)
+
+- Photos, with zoom and position controls that work from the keyboard. They have a text description in the PDF and Word files.
+- 10 more designs: Portrait, Profile, Spotlight, Monogram, Sidebar, Split, Column, Timeline, Pills and Poster
+- Designs are grouped, so they're easier to compare
+- Checks for federal resumes that have a photo or two columns
+
 ## 1.1.0 (2027-01-01)
 
 - 16 designs instead of 3, chosen from small pictures. Classic, Modern and Compact are still there, so saved resumes keep their design.

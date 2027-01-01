@@ -14,6 +14,7 @@ const context = {
   ArrayBuffer,
   DataView,
   URL,
+  atob,
 };
 export const { ROLES, PHRASES, CREDS, TERMS, SRC, EXAMPLES, Resume, Docx, Pdf } = vm.runInNewContext(
   `${source}\n;({ ROLES, PHRASES, CREDS, TERMS, SRC, EXAMPLES, Resume, Docx, Pdf })`,
@@ -38,3 +39,6 @@ export const fonts = Object.fromEntries(
     { name: file, serif, regular: bytes(file, 400), bold: bytes(file, 700) },
   ]),
 );
+// An invented face, drawn for testing.
+const face = `data:image/jpeg;base64,${readFileSync(new URL('sample-photo.jpg', import.meta.url)).toString('base64')}`;
+export const PHOTO = { src: face, out: face, x: 50, y: 50, zoom: 1 };

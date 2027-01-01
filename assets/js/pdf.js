@@ -54,21 +54,48 @@ const Pdf = (() => {
     return new Uint8Array(await new Response(out).arrayBuffer());
   }
 
+  // Reads width and height from the frame header of a JPEG.
+  function jpegSize(b) {
+    for (let i = 2; i < b.length - 8; i += 2 + b[i + 2] * 256 + b[i + 3])
+      if (b[i + 1] >= 0xc0 && b[i + 1] <= 0xc2) return [b[i + 7] * 256 + b[i + 8], b[i + 5] * 256 + b[i + 6]];
+    throw new Error('photo');
+  }
+
   // Places everything on pages. This part is quick enough to run while someone types.
   function layout(doc, fontFiles) {
     const PAGE = doc.paper;
     const { margin: M, size: SIZE, lead: LEAD, gap: GAP, center: CENTER, head: HEAD, sec: SEC } = doc.look;
-    const WIDTH = PAGE[0] - 2 * M;
+    // The column being filled. Designs with a side column switch between the two.
+    const SIDE = doc.look.col ? 196 : 0;
+    const onLeft = doc.look.col === 'left';
+    const MAIN = { x: M, w: PAGE[0] - 2 * M };
+    if (SIDE) {
+      MAIN.x = onLeft ? SIDE + 28 : M;
+      MAIN.w = PAGE[0] - SIDE - 28 - M;
+    }
+    const ASIDE = { x: (onLeft ? 0 : PAGE[0] - SIDE) + 22, w: SIDE - 44 };
+    let X = MAIN.x;
+    let WIDTH = MAIN.w;
     const BOTTOM = M;
-    const LEFT = M + (doc.look.head === 'side' ? 16 : 0); // where the name and contact line start
-    const HEAD_WIDTH = WIDTH - (LEFT - M);
+    let LEFT = X + (HEAD === 'side' ? 16 : 0); // where the name and contact line start
+    let HEAD_WIDTH = WIDTH - (LEFT - X);
     const TINT = `${rgb(doc.look.color)} rg`;
     const PALE = `${rgb(doc.look.pale)} rg`;
     const WHITE = '1 1 1 rg';
-    const ON_COLOR = HEAD === 'band';
+    let onColor = HEAD === 'band'; // white text on a color background
+    let ink = INK;
+    let tint = TINT;
+    // A rectangle with round corners; a circle when the radius is half its size.
+    const roundPath = (x, at, w, h, r) => {
+      const k = r * 0.4477;
+      const [l, b, e, t] = [x, at, x + w, at + h];
+      const c = (...n) => `${n.map(f).join(' ')} c`;
+      return `${f(l + r)} ${f(b)} m ${f(e - r)} ${f(b)} l ${c(e - k, b, e, b + k, e, b + r)} ${f(e)} ${f(t - r)} l ${c(e, t - k, e - k, t, e - r, t)} ${f(l + r)} ${f(t)} l ${c(l + k, t, l, t - k, l, t - r)} ${f(l)} ${f(b + r)} l ${c(l, b + k, l + k, b, l + r, b)} h`;
+    };
+    const roundBox = (x, at, w, h, r, fill = TINT) => `${fill} ${roundPath(x, at, w, h, r)} f`;
     const box = (x, at, w, h, fill = TINT) => `${fill} ${f(x)} ${f(at)} ${f(w)} ${f(h)} re f`;
     const rule = (x, at, w, weight) =>
-      `${rgb(doc.look.color)} RG ${weight} w ${f(x)} ${f(at)} m ${f(x + w)} ${f(at)} l S`;
+      `${tint.replace('rg', 'RG')} ${weight} w ${f(x)} ${f(at)} m ${f(x + w)} ${f(at)} l S`;
     const F = {
       r: readFont(fontFiles.regular, `${fontFiles.name}-Regular`),
       b: readFont(fontFiles.bold, `${fontFiles.name}-Bold`),
@@ -78,6 +105,7 @@ const Pdf = (() => {
     const annots = [];
     const outline = [];
     let page;
+    let pageNo = -1;
     let y;
 
     /* ---------- structure and marked content ---------- */
@@ -87,9 +115,13 @@ const Pdf = (() => {
       return e;
     };
     const root = el('Document', null);
+    const toPage = (n) => {
+      pages[n] ??= { ops: [], owners: [], annots: [] };
+      page = pages[n];
+      pageNo = n;
+    };
     const addPage = () => {
-      page = { ops: [], owners: [], annots: [] };
-      pages.push(page);
+      toPage(pageNo + 1);
       y = PAGE[1] - M;
     };
     const room = (h) => {
@@ -97,7 +129,7 @@ const Pdf = (() => {
     };
     const mark = (owner, ops) => {
       page.ops.push(`/${owner.type} <</MCID ${page.owners.length}>> BDC`, ...ops, 'EMC');
-      owner.kids.push({ page: pages.length - 1, mcid: page.owners.length });
+      owner.kids.push({ page: pageNo, mcid: page.owners.length });
       page.owners.push(owner);
     };
     const artifact = (ops, extra = '') =>
@@ -177,7 +209,7 @@ const Pdf = (() => {
       const shown = line.at(-1)?.t === ' ' ? line.slice(0, -1) : line;
       return shown.length ? shown.at(-1).x + shown.at(-1).w : 0;
     };
-    function flow(owner, runs, { size = SIZE, lead = LEAD, x = M, max = WIDTH, color = INK, center } = {}) {
+    function flow(owner, runs, { size = SIZE, lead = LEAD, x = X, max = WIDTH, color = ink, center } = {}) {
       for (const line of wrap(runs, size, max)) {
         room(size * lead);
         y -= size * lead;
@@ -189,7 +221,7 @@ const Pdf = (() => {
 
     /* ---------- blocks ---------- */
     function contact(items) {
-      const link = ON_COLOR ? '1 1 1' : BLUE;
+      const link = onColor ? '1 1 1' : BLUE;
       const size = Math.max(10, SIZE - 0.5);
       const gap = 20;
       const rows = [[]];
@@ -198,20 +230,20 @@ const Pdf = (() => {
         const w = Math.min(width(c.t, 'r', size), HEAD_WIDTH);
         const row = rows.at(-1);
         const used = row.reduce((n, i) => n + i.w + gap, 0);
-        if (row.length && used + w > HEAD_WIDTH) rows.push([{ ...c, w }]);
+        if (row.length && (SIDE || used + w > HEAD_WIDTH)) rows.push([{ ...c, w }]);
         else row.push({ ...c, w });
       }
       const p = el('P', root);
       for (const row of rows) {
         const total = row.reduce((n, i) => n + i.w, 0) + gap * (row.length - 1);
-        let x = CENTER ? M + (WIDTH - total) / 2 : LEFT;
+        let x = CENTER ? X + (WIDTH - total) / 2 : LEFT;
         const top = y;
         let low = y;
         row.forEach((c, i) => {
           if (i) {
             const bar = x - gap / 2;
             artifact([
-              `${ON_COLOR ? '1 1 1' : '0.45 0.45 0.5'} RG 0.7 w ${f(bar)} ${f(top - size * 1.25)} m ${f(bar)} ${f(top - size * 0.45)} l S`,
+              `${onColor ? '1 1 1' : '0.45 0.45 0.5'} RG 0.7 w ${f(bar)} ${f(top - size * 1.25)} m ${f(bar)} ${f(top - size * 0.45)} l S`,
             ]);
           }
           y = top;
@@ -222,7 +254,7 @@ const Pdf = (() => {
             const at = y + size * 0.3;
             const last = line.at(-1);
             line[line.length - 1] = { ...last, t: `${last.t} ` }; // keeps items apart when read aloud
-            mark(owner, paint(line, size, x, at, c.url ? `${link} rg` : ON_COLOR ? WHITE : INK));
+            mark(owner, paint(line, size, x, at, c.url ? `${link} rg` : onColor ? WHITE : ink));
             if (c.url) {
               const x1 = x + lineWidth(line);
               artifact([`${link} RG 0.6 w ${f(x)} ${f(at - 1.8)} m ${f(x1)} ${f(at - 1.8)} l S`]);
@@ -230,7 +262,7 @@ const Pdf = (() => {
             }
           }
           if (c.url) {
-            const a = { page: pages.length - 1, url: c.url, title: `${c.about}: ${c.t}`, quads, owner };
+            const a = { page: pageNo, url: c.url, title: `${c.about}: ${c.t}`, quads, owner };
             owner.kids.push({ annot: a });
             annots.push(a);
             page.annots.push(a);
@@ -244,43 +276,47 @@ const Pdf = (() => {
     function heading(text, need) {
       const size = doc.look.h * (SIZE / 11);
       const line = size * 1.3;
-      const padded = ['solid', 'tint', 'both', 'over'].includes(SEC) ? 7 : 0;
+      const padded = ['solid', 'tint', 'both', 'over', 'pill'].includes(SEC) ? 7 : 0;
       room(GAP + line + padded + 6 + need);
       y -= GAP;
-      outline.push({ title: text, page: pages.length - 1, y: y + 2 });
-      const inset = { solid: 8, tint: 8, side: 11 }[SEC] ?? 0;
+      outline.push({ title: text, page: pageNo, y: y + 2 });
+      const inset = { solid: 8, tint: 8, side: 11, pill: 10 }[SEC] ?? 0;
       const w = width(text, 'b', size);
       const top = y;
       if (SEC === 'solid' || SEC === 'tint') {
-        artifact([box(M, top - line - 5, WIDTH, line + 5, SEC === 'solid' ? TINT : PALE)]);
+        artifact([box(X, top - line - 5, WIDTH, line + 5, SEC === 'solid' ? TINT : PALE)]);
         y -= 2.5;
       }
-      if (SEC === 'side') artifact([box(M, top - line + 1, 4, line - 1)]);
+      if (SEC === 'pill') {
+        artifact([roundBox(X, top - line - 5, w + 20, line + 5, (line + 5) / 2)]);
+        y -= 2.5;
+      }
+      if (SEC === 'side') artifact([box(X, top - line + 1, 4, line - 1)]);
       if (SEC === 'over' || SEC === 'both') {
-        artifact([rule(M, top, WIDTH, SEC === 'over' ? 1.4 : 0.7)]);
+        artifact([rule(X, top, WIDTH, SEC === 'over' ? 1.4 : 0.7)]);
         y -= SEC === 'over' ? 4 : 2;
       }
       if (SEC === 'flank') {
         const side = (WIDTH - w) / 2 - 12;
         const at = top - line + size * 0.62;
-        if (side > 8) artifact([rule(M, at, side, 0.8), rule(M + WIDTH - side, at, side, 0.8)]);
+        if (side > 8) artifact([rule(X, at, side, 0.8), rule(X + WIDTH - side, at, side, 0.8)]);
       }
       flow(el('H2', root), [{ t: text, bold: true }], {
         size,
         lead: 1.3,
-        x: M + inset,
+        x: X + inset,
         max: WIDTH - inset,
-        color: SEC === 'solid' ? WHITE : TINT,
+        color: SEC === 'solid' || SEC === 'pill' ? WHITE : tint,
         center: doc.look.centerSec,
       });
-      if (SEC === 'solid' || SEC === 'tint') y -= 2.5;
+      if (['solid', 'tint', 'pill'].includes(SEC)) y -= 2.5;
       if (SEC === 'under' || SEC === 'both') {
         y -= 2;
-        artifact([rule(M, y, WIDTH, SEC === 'both' ? 0.7 : 0.8)]);
+        artifact([rule(X, y, WIDTH, SEC === 'both' ? 0.7 : 0.8)]);
       }
       if (SEC === 'thick' || SEC === 'short') {
         y -= 3.5;
-        artifact([box(M, y, SEC === 'thick' ? WIDTH : 42, SEC === 'thick' ? 2 : 3)]);
+        artifact([box(X, y, SEC === 'thick' ? WIDTH : 42, SEC === 'thick' ? 2 : 3, tint)]);
       }
       y -= 4;
     }
@@ -292,8 +328,8 @@ const Pdf = (() => {
         if (h < SIZE * LEAD * 6) room(h);
         else room(SIZE * LEAD * 2);
         const li = el('LI', l);
-        mark(el('Lbl', li), [show('• ', 'b', SIZE, M + 2, y - SIZE * LEAD + SIZE * 0.3, INK)]);
-        flow(el('LBody', li), item, { x: M + INDENT, max: WIDTH - INDENT });
+        mark(el('Lbl', li), [show('• ', 'b', SIZE, X + 2, y - SIZE * LEAD + SIZE * 0.3, ink)]);
+        flow(el('LBody', li), item, { x: X + INDENT, max: WIDTH - INDENT });
         y -= SIZE * 0.14;
       }
     }
@@ -319,12 +355,12 @@ const Pdf = (() => {
       const title = e.title.map((r) => ({ ...r, bold: true }));
       room(Math.min(entryNeed(e), 300));
       const first = y - SIZE * LEAD + SIZE * 0.3;
-      const start = pages.length;
+      const start = pageNo;
       flow(el('H3', root), title, { max: WIDTH - dw });
       if (e.org.length) flow(el('P', root), e.org);
       if (e.dates) {
-        const at = pages.length === start ? first : y;
-        mark(el('P', root), [show(`${e.dates} `, 'r', SIZE, M + WIDTH - dw + 16, at, INK)]);
+        const at = pageNo === start ? first : y;
+        mark(el('P', root), [show(`${e.dates} `, 'r', SIZE, X + WIDTH - dw + 16, at, ink)]);
       }
       if (e.note.length) flow(el('P', root), e.note);
       if (e.bullets.length) {
@@ -336,16 +372,50 @@ const Pdf = (() => {
     /* ---------- the document ---------- */
     addPage();
     const FULL = HEAD === 'band' || HEAD === 'tint';
+    const PIC = doc.photo || doc.initials ? doc.look.pic : '';
+    const picSize = { left: 78, right: 78, top: 88, side: 108, edge: 132 }[PIC] ?? 0;
+    if (PIC === 'left' || PIC === 'right' || PIC === 'edge') {
+      HEAD_WIDTH -= picSize + (PIC === 'edge' ? 20 - M : 18);
+      if (PIC === 'left') LEFT += picSize + 18;
+    }
     if (FULL) y = PAGE[1] - 30;
     if (HEAD === 'strip') {
       artifact([box(0, PAGE[1] - 14, PAGE[0], 14)]);
       y = PAGE[1] - Math.max(M - 8, 40);
     }
     if (HEAD === 'double') {
-      artifact([rule(M, y, WIDTH, 1.6), rule(M, y - 3, WIDTH, 0.6)]);
+      artifact([rule(X, y, WIDTH, 1.6), rule(X, y - 3, WIDTH, 0.6)]);
       y -= 9;
     }
     const headTop = y;
+    if (PIC === 'top') y -= picSize + 8;
+
+    // Draws the photo, or a badge with initials, with its top left corner at x, top.
+    const picture = (x, top, w, h = w, r = w / 2) => {
+      if (!doc.photo) {
+        const size = w * 0.38;
+        const tw = width(doc.initials, 'b', size);
+        const [back, front] = onColor ? [WHITE, TINT] : [TINT, WHITE];
+        artifact([
+          roundBox(x, top - h, w, h, r, back),
+          show(doc.initials, 'b', size, x + (w - tw) / 2, top - h / 2 - size * 0.35, front),
+        ]);
+        return;
+      }
+      // The photo is square. It covers the space, and the path trims the rest.
+      const side = Math.max(w, h);
+      const figure = el(
+        'Figure',
+        root,
+        `/Alt ${utf16(doc.photo.alt)} /A <</O /Layout /Placement /Block /BBox [${[x, top - h, x + w, top].map(f).join(' ')}]>>`,
+      );
+      const path = r ? roundPath(x, top - h, w, h, r) : `${f(x)} ${f(top - h)} ${f(w)} ${f(h)} re`;
+      mark(figure, [
+        `q ${path} W n ${f(side)} 0 0 ${f(side)} ${f(x + (w - side) / 2)} ${f(top - h / 2 - side / 2)} cm /Ph Do Q`,
+      ]);
+      page.photo = true;
+    };
+
     outline.push({ title: doc.name.map((r) => r.t).join(''), page: 0, y: PAGE[1] });
     flow(
       el('H1', root),
@@ -355,31 +425,88 @@ const Pdf = (() => {
         lead: 1.2,
         x: LEFT,
         max: HEAD_WIDTH,
-        color: ON_COLOR ? WHITE : TINT,
+        color: onColor ? WHITE : TINT,
         center: CENTER,
       },
     );
-    if (doc.contact.length) {
-      y -= 3;
-      contact(doc.contact);
+
+    // Switches between the main and side columns.
+    const use = (column) => {
+      const aside = column === ASIDE;
+      ({ x: X, w: WIDTH } = column);
+      LEFT = X;
+      HEAD_WIDTH = WIDTH;
+      onColor = aside && doc.look.fill === 'solid';
+      ink = onColor ? WHITE : INK;
+      tint = onColor ? WHITE : TINT;
+    };
+    let asideY = 0;
+    if (SIDE) {
+      const mainY = y;
+      use(ASIDE);
+      y = PAGE[1] - M;
+      const at = y;
+      if (PIC) y -= picSize + 12;
+      if (doc.contact.length) contact(doc.contact);
+      if (PIC) picture(X + (WIDTH - picSize) / 2, at, picSize);
+      asideY = y;
+      use(MAIN);
+      y = mainY;
+    } else {
+      if (doc.contact.length) {
+        y -= 3;
+        contact(doc.contact);
+      }
+      if (PIC === 'left' || PIC === 'right') {
+        const text = headTop - y;
+        y = Math.min(y, headTop - picSize);
+        const top = headTop - Math.max(0, (text - picSize) / 2);
+        picture(PIC === 'left' ? LEFT - picSize - 18 : X + WIDTH - picSize, top, picSize);
+      }
+      if (PIC === 'top') picture(X + (WIDTH - picSize) / 2, headTop, picSize);
     }
     if (FULL) {
       // The band goes behind the text, so it is drawn first on the page.
       y -= 18;
-      page.ops.unshift('/Artifact BMC', box(0, y, PAGE[0], PAGE[1] - y, ON_COLOR ? TINT : PALE), 'EMC');
+      if (PIC === 'edge') y = Math.min(y, PAGE[1] - picSize);
+      page.ops.unshift('/Artifact BMC', box(0, y, PAGE[0], PAGE[1] - y, onColor ? TINT : PALE), 'EMC');
+      if (PIC === 'edge') picture(PAGE[0] - picSize, PAGE[1], picSize, PAGE[1] - y, 0);
       y -= 4;
     }
     if (HEAD === 'double') {
       y -= 8;
-      artifact([rule(M, y, WIDTH, 0.6), rule(M, y - 3, WIDTH, 1.6)]);
+      artifact([rule(X, y, WIDTH, 0.6), rule(X, y - 3, WIDTH, 1.6)]);
       y -= 5;
     }
     if (HEAD === 'rule') {
       y -= 8;
-      artifact([box(M, y, WIDTH, 2.5)]);
+      artifact([box(X, y, WIDTH, 2.5)]);
     }
-    if (HEAD === 'side') artifact([box(M, y, 5, headTop - y - 4)]);
-    for (const s of doc.sections) {
+    if (HEAD === 'side') artifact([box(X, y, 5, headTop - y - 4)]);
+
+    // A line with a dot beside each job. It carries on if the job runs to the next page.
+    function dotted(e, last) {
+      const from = X;
+      const wide = WIDTH;
+      X += 18;
+      WIDTH -= 18;
+      room(Math.min(entryNeed(e), 300));
+      const top = y - SIZE * LEAD + SIZE * 0.62;
+      const start = pageNo;
+      entry(e);
+      const stop = y - (last ? 0 : GAP * 0.6);
+      const end = pageNo;
+      for (let n = start; n <= end; n++) {
+        toPage(n);
+        const a = n === start ? top : PAGE[1] - M;
+        const b = n === end ? Math.max(stop, BOTTOM) : BOTTOM;
+        artifact([`${tint.replace('rg', 'RG')} 1.2 w ${f(from + 4)} ${f(a)} m ${f(from + 4)} ${f(b)} l S`]);
+        if (n === start) artifact([roundBox(from, top - 4, 8, 8, 4, tint)]);
+      }
+      X = from;
+      WIDTH = wide;
+    }
+    function section(s) {
       // Keep a heading with its first job, and keep short sections whole.
       const all = [
         ...(s.paras ?? []),
@@ -391,13 +518,31 @@ const Pdf = (() => {
       for (const p of s.paras ?? []) flow(el('P', root), p);
       (s.entries ?? []).forEach((e, i) => {
         if (i) y -= GAP * 0.6;
-        entry(e);
+        if (doc.look.line) dotted(e, i === s.entries.length - 1);
+        else entry(e);
       });
       for (const g of s.groups ?? []) {
         flow(el('P', root), [...(g.k ? [{ t: `${g.k}: `, bold: true }] : []), ...g.v]);
         y -= SIZE * 0.14;
       }
       if (s.items) bullets(s.items);
+    }
+    const inAside = (s) => SIDE > 0 && Resume.ASIDE.includes(s.id);
+    doc.sections.filter((s) => !inAside(s)).forEach(section);
+    if (SIDE) {
+      const mainEnd = { n: pageNo, y };
+      use(ASIDE);
+      toPage(0);
+      y = asideY;
+      doc.sections.filter(inAside).forEach(section);
+      if (pageNo < mainEnd.n || (pageNo === mainEnd.n && mainEnd.y < y)) y = mainEnd.y;
+      use(MAIN);
+      for (const p of pages)
+        p.ops.unshift(
+          '/Artifact BMC',
+          box(onLeft ? 0 : PAGE[0] - SIDE, 0, SIDE, PAGE[1], doc.look.fill === 'solid' ? TINT : PALE),
+          'EMC',
+        );
     }
     const fill = (PAGE[1] - M - y) / (PAGE[1] - M - BOTTOM);
     if (pages.length > 1)
@@ -407,7 +552,7 @@ const Pdf = (() => {
         let who = doc.title;
         while (who.length > 1 && width(who, 'r', 9) > WIDTH - 90) who = who.slice(0, -1);
         artifact(
-          [show(who, 'r', 9, M, 28, INK), show(label, 'r', 9, PAGE[0] - M - width(label, 'r', 9), 28, INK)],
+          [show(who, 'r', 9, X, 28, INK), show(label, 'r', 9, X + WIDTH - width(label, 'r', 9), 28, INK)],
           '/Type /Pagination /Subtype /Footer',
         );
       });
@@ -472,6 +617,17 @@ const Pdf = (() => {
       );
     }
 
+    let photoId = 0;
+    if (doc.photo) {
+      const jpeg = Uint8Array.from(atob(doc.photo.data.split(',')[1]), (c) => c.charCodeAt(0));
+      const [w, h] = jpegSize(jpeg);
+      photoId = add([
+        `<</Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length}>>\nstream\n`,
+        jpeg,
+        '\nendstream',
+      ]);
+    }
+
     // structure elements
     const all = [];
     const walk = (e) => {
@@ -515,7 +671,7 @@ const Pdf = (() => {
       const content = add(await stream(latin(p.ops.join('\n'))));
       set(
         pageIds[i],
-        `<</Type /Page /Parent ${ref(pagesId)} /MediaBox [0 0 ${PAGE.join(' ')}] /Resources <</Font <</Fr ${ref(fontIds.r)} /Fb ${ref(fontIds.b)}>>>> /Contents ${ref(content)} /StructParents ${i} /Tabs /S${p.annots.length ? ` /Annots [${p.annots.map((a) => ref(annotIds[annots.indexOf(a)])).join(' ')}]` : ''}>>`,
+        `<</Type /Page /Parent ${ref(pagesId)} /MediaBox [0 0 ${PAGE.join(' ')}] /Resources <</Font <</Fr ${ref(fontIds.r)} /Fb ${ref(fontIds.b)}>>${p.photo ? ` /XObject <</Ph ${ref(photoId)}>>` : ''}>> /Contents ${ref(content)} /StructParents ${i} /Tabs /S${p.annots.length ? ` /Annots [${p.annots.map((a) => ref(annotIds[annots.indexOf(a)])).join(' ')}]` : ''}>>`,
       );
     }
     set(pagesId, `<</Type /Pages /Kids [${pageIds.map(ref).join(' ')}] /Count ${pages.length}>>`);
