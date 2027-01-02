@@ -2,7 +2,19 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CREDS, EXAMPLES, PHOTO, PHRASES, Pdf, ROLES, Resume, SRC, TERMS, fonts } from './content.mjs';
+import {
+  CREDS,
+  EXAMPLES,
+  LETTERS,
+  PHOTO,
+  PHRASES,
+  Pdf,
+  ROLES,
+  Resume,
+  SRC,
+  TERMS,
+  fonts,
+} from './content.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const errors = [];
@@ -105,6 +117,45 @@ need(
 );
 says({ summary: 'SSN 123-45-6789' }, /Social Security/);
 
+/* ---------- cover letters ---------- */
+need(Object.keys(LETTERS.role).sort().join() === [...roleIds].sort().join(), 'Every job needs a letter line');
+for (const part of ['open', 'fit', 'close'])
+  for (const [label, text] of LETTERS[part]) {
+    need(/\[[^\]]+\]/.test(text), `${label}: a template needs blanks`);
+    need(!/[{}]/.test(Resume.fillIn(text, { job: 'A', org: 'B' })), `${label}: unknown {word}`);
+  }
+for (const [id, ex] of Object.entries(EXAMPLES)) {
+  const r = Resume.clean(ex);
+  const doc = Resume.letter(r, today);
+  const left = Resume.checkLetter(r, Pdf.measure(doc, fonts[doc.look.font]), today).map((c) => c.text);
+  need(
+    left.length === 1 && /example’s email/.test(left[0]),
+    `Example letter ${id} has open checks: ${left.join(' ')}`,
+  );
+}
+const asks = (letter, pattern, raw = {}) =>
+  need(
+    Resume.checkLetter(Resume.clean({ ...raw, letter }), {}, today).some((c) => pattern.test(c.text)),
+    `No letter check says ${pattern}`,
+  );
+asks({}, /Add the job title/);
+asks({ org: 'Oak County', open: 'I would love to join Elm County.' }, /never mentions Oak County/);
+asks({ proof: 'I helped many people.' }, /Add a number/);
+asks({ open: 'I led [number] clinics.' }, /Fill in \[number\]/);
+const point = 'Raised second-dose MMR coverage from 88% to 95%';
+need(
+  Resume.sentence({ org: 'Oak County' }, point) ===
+    'At Oak County, I raised second-dose MMR coverage from 88% to 95%.',
+  'A resume point becomes a sentence',
+);
+asks({ proof: Resume.sentence({ org: 'Oak' }, point) }, /word for word/, {
+  work: [{ title: 'Nurse', bullets: [point] }],
+});
+need(
+  /^Dear hiring team,$/m.test(Resume.toText(Resume.letter(Resume.clean({})))),
+  'A letter without a name still greets',
+);
+
 const match = (posting, raw) => Resume.match(Resume.clean({ posting, ...raw }));
 const m = match('Requires RN, GIS and grant writing. Spanish preferred. Able to lift 25 lbs.', {
   summary: 'Registered nurse who uses ArcGIS',
@@ -129,6 +180,8 @@ for (const raw of [
   const r = Resume.clean(raw);
   Resume.toHtml(Resume.build(r));
   Resume.check(r);
+  Resume.toHtml(Resume.letter(r));
+  Resume.checkLetter(r);
   need(new Set(r.order).size === Object.keys(Resume.SECTIONS).length, 'Section order is repaired');
 }
 

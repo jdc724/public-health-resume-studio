@@ -438,6 +438,19 @@ header nav a[aria-current] {
     margin-top: 14px;
   }
 }
+/* cover letter */
+.r-letter > * + * {
+  margin-top: 0.85em;
+}
+.r-letter > :first-child {
+  margin-top: 1.3em;
+}
+.r-letter .r-h {
+  margin-top: 1.1em;
+}
+.r-sign {
+  font-weight: 700;
+}
 /* jobs along a line */
 .line .r-entry {
   position: relative;
@@ -846,6 +859,33 @@ header nav a[aria-current] {
 #h-build {
   margin-top: 6px;
   font-size: clamp(28px, 3vw, 38px);
+}
+#docs {
+  display: inline-flex;
+  margin-top: 16px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  overflow: hidden;
+}
+#docs a {
+  display: block;
+  padding: 9px 18px;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+#docs a:hover {
+  background: var(--soft);
+}
+#docs a:focus-visible {
+  outline-offset: -4px;
+}
+#docs [aria-current] {
+  background: var(--acc);
+  color: var(--onacc);
+}
+#docs [aria-current]:focus-visible {
+  outline-color: var(--onacc);
 }
 #steps {
   display: flex;

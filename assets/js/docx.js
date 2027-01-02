@@ -139,6 +139,7 @@ const Docx = (() => {
 <w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/>${nameBox}<w:spacing w:after="${banded || bar ? 0 : 60}" w:line="240" w:lineRule="auto"/>${center}<w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:color w:val="${nameColor}"/><w:sz w:val="${name}"/><w:szCs w:val="${name}"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:customStyle="1" w:styleId="Contact"><w:name w:val="Contact"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr>${contactBox}<w:spacing w:after="${banded ? 120 : 0}"/>${center}</w:pPr>${white}</w:style>
 <w:style w:type="paragraph" w:customStyle="1" w:styleId="Photo"><w:name w:val="Photo"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/>${banded ?? bar}<w:spacing w:after="${banded ? 0 : 80}" w:line="240" w:lineRule="auto"/>${center}</w:pPr></w:style>
+<w:style w:type="paragraph" w:styleId="BodyText"><w:name w:val="Body Text"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:after="180"/></w:pPr></w:style>
 <w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/>${secBox}<w:spacing w:before="${look.gap * 20}" w:after="80" w:line="240" w:lineRule="auto"/>${mid(look.centerSec)}<w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:color w:val="${secColor}"/><w:sz w:val="${h}"/><w:szCs w:val="${h}"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:outlineLvl w:val="2"/></w:pPr><w:rPr><w:b/></w:rPr></w:style>
 <w:style w:type="paragraph" w:customStyle="1" w:styleId="Employer"><w:name w:val="Employer and dates"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:tabs><w:tab w:val="right" w:pos="${width}"/></w:tabs></w:pPr></w:style>
@@ -165,6 +166,18 @@ const Docx = (() => {
     ];
     if (doc.contact.length)
       body.push(para('Contact', doc.contact.map((c) => (c.url ? link(c) : run(c.t))).join(run('  |  '))));
+    if (doc.letter) {
+      const l = doc.letter;
+      const more = '<w:spacing w:before="200" w:after="200"/>';
+      body.push(
+        `<w:p><w:pPr><w:pStyle w:val="Normal"/>${more}</w:pPr>${run(l.date)}</w:p>`,
+        ...l.to.map((t) => para('Normal', runs(t))),
+        para('Heading2', runs(l.subject)),
+        ...[l.greeting, ...l.paras].map((p) => para('BodyText', runs(p))),
+        para('BodyText', run(l.sign)),
+        para('Normal', l.name.map((r) => run(r.t, '<w:b/>')).join('')),
+      );
+    }
     for (const s of doc.sections) {
       body.push(para('Heading2', run(s.h)));
       for (const p of s.paras ?? []) body.push(para('Normal', runs(p)));

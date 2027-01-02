@@ -18,6 +18,8 @@ Job guides, phrases, credentials, posting terms and examples are in [`assets/js/
 - Put every fact the writer must supply in [brackets]. Checks stay open until all brackets are gone.
 - Don't write claims that most people couldn't honestly make.
 
+**Letter templates** are in `LETTERS`. The app replaces `{job}` and `{org}` with the writer's own, and everything else they must supply goes in [brackets].
+
 **Posting terms** start with the label people see, then other ways it is written. Abbreviations in capitals must match exactly, so "STI" won't match "sti". Everything else ignores case.
 
 **Examples** must use invented people and organizations, `example.com` addresses and 555-01 phone numbers.

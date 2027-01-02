@@ -483,6 +483,76 @@ const PHRASES = [
   ],
 ];
 
+/* ---------- cover letter starting points: [when to use it, text] ---------- */
+// The app fills in {job} and {org}. Square brackets mark what the writer adds.
+const LETTERS = {
+  open: [
+    [
+      'You do this work now',
+      'I am applying for the {job} position at {org}. For the past [number] years I have [what you do, such as run immunization clinics] for [community], and I would like to bring that experience to your team.',
+    ],
+    [
+      'You are new to the field',
+      'I am applying for the {job} position at {org}. I recently finished [degree or program], where I [project or practicum result], and I am ready to put that training to work.',
+    ],
+    [
+      'You are changing careers',
+      'I am applying for the {job} position at {org}. My background is in [field], where I [skill this job also needs]. I am moving into public health because [reason].',
+    ],
+    [
+      'Someone suggested it',
+      '[Name], [their role], suggested I apply for the {job} position at {org}. We worked together on [project], and the work you describe is close to what I did there.',
+    ],
+    [
+      'You already work there',
+      'I am applying for the {job} position. As [current job title] in [program] for the past [number] years, I know the people {org} serves and the partners you work with.',
+    ],
+  ],
+  fit: [
+    [
+      'Their plan or priority',
+      'I am drawn to {org} because of [a priority from its health improvement plan or website]. In my first months I would like to help by [one specific contribution].',
+    ],
+    [
+      'The community',
+      'I care about [community] because [your connection to it]. I have seen [a need or strength there], and I want to work with the people already making progress on it.',
+    ],
+    [
+      'A program you admire',
+      'Your [program or campaign] stood out to me because [what it does well]. I have done similar work on [project], and I would be glad to help it grow.',
+    ],
+  ],
+  close: [
+    [
+      'Simple',
+      'Thank you for considering my application. I would welcome the chance to talk about how I can help. You can reach me at [phone or email].',
+    ],
+    [
+      'With your availability',
+      'Thank you for your time. I am available for an interview [days or times] and could start [date or notice period].',
+    ],
+  ],
+  // One sentence for each job, about why the work matters.
+  role: {
+    nurse:
+      'I like public health nursing because one good conversation at a clinic or kitchen table can change what happens for a whole family.',
+    epi: 'I like epidemiology most when the numbers change a decision, so I build every analysis around the question a program needs answered.',
+    eh: 'I see inspections as prevention, and I do my best work when an operator understands the risk well enough to fix it for good.',
+    educator:
+      'I believe health information only works when people can use it, so I test what I write with the people it is for.',
+    chw: 'I know how hard it can be to find help, and I take pride in being the person who stays with someone until they get it.',
+    dis: 'People share private things in this work, and I earn that trust by being calm, respectful and careful with what they tell me.',
+    prep: 'I believe a plan is only as good as the last time people practiced it together, so I put partners in the room early.',
+    manager:
+      'I manage so that staff can do their best work, which means clear goals, honest data and quick help when something is stuck.',
+    admin:
+      'Programs run on accurate budgets, contracts and records, and I like being the person who makes that part reliable.',
+    director:
+      'I lead by listening to staff and the community first, then being clear about what we will do and how we will know it worked.',
+    new: 'I chose public health because I want to solve problems before people get sick, and I learn fastest beside people who do this work every day.',
+  },
+};
+
 /* ---------- terms to look for in a job posting: label, then other ways it is written ---------- */
 // Words in capitals match exactly. Everything else ignores case.
 const TERMS = [
@@ -723,6 +793,19 @@ const EXAMPLES = {
       { k: 'Systems', v: 'Immunization registry, electronic health record, disease surveillance system' },
     ],
     langs: 'Spanish (fluent, spoken and written)',
+    letter: {
+      job: 'Immunization Program Coordinator',
+      org: 'Blackhawk Valley Public Health',
+      person: 'Dana Whitfield',
+      about: 'Nursing Division Manager',
+      address: '200 River Street\nWaterloo, Iowa 50701',
+      open: 'I am applying for the Immunization Program Coordinator position at Blackhawk Valley Public Health. For the past five years I have led clinics and school vaccine work in the next county, and I would like to bring that experience to your team.',
+      proof:
+        'At Cedar County Health Department, I raised second-dose MMR coverage among kindergartners from 88% to 95% in two years. The change came from sitting down with staff at 11 schools, learning why families missed doses, and adding evening clinics close to where they work.\n\nI also train nurses in vaccine storage and lead four clinics a month, which gave 6,200 doses in 2025. Because I speak Spanish, I can often answer a parent’s question on the spot.',
+      fit: 'Your health improvement plan puts rural vaccine access first. I have built that kind of outreach with farm employers and churches, and I would start by asking your partners what has worked so far.',
+      close:
+        'Thank you for considering my application. I would welcome the chance to talk about how I can help. You can reach me at (319) 555-0142.',
+    },
   },
   grad: {
     label: 'New graduate',
@@ -810,5 +893,15 @@ const EXAMPLES = {
       },
     ],
     langs: '',
+    letter: {
+      job: 'Epidemiologist I',
+      org: 'Scioto Ridge Health District',
+      open: 'I am applying for the Epidemiologist I position at Scioto Ridge Health District. I recently finished a Master of Public Health, where I helped a city health department understand three years of overdose data, and I am ready to put that training to work.',
+      proof:
+        'During my practicum at Lakeside City Health Department, I cleaned and linked records for 4,100 overdose events. I then built a Tableau dashboard that the response team opens each week to decide where naloxone boxes should go. Presenting it to 30 review board members taught me to lead with the answer and keep the method ready for questions.\n\nBefore graduate school I spent three years as a pharmacy shift lead. Helping about 120 people a day showed me how confusing health information can be, and it still shapes how I write.',
+      fit: 'I am drawn to your district because you publish your data in plain language every month. I would like to help keep that work going and make it easier for partners to use.',
+      close:
+        'Thank you for your time. I would be glad to walk you through the dashboard. You can reach me at (614) 555-0177.',
+    },
   },
 };

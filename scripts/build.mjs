@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { CREDS, EXAMPLES, PHRASES, ROLES, Resume, SRC } from './content.mjs';
+import { CREDS, EXAMPLES, LETTERS, PHRASES, ROLES, Resume, SRC } from './content.mjs';
 import { GUIDE } from './guide.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -153,7 +153,7 @@ for (const r of ROLES) {
     `roles/${r.slug}.html`,
     page({
       title: `${r.name} Resume: Examples and Phrases`,
-      description: `What to put on a resume for ${r.a}, with a summary, skills and ${count} accomplishment phrases you can adapt.`,
+      description: `What to put on a resume for ${r.a}, with a summary, skills, a cover letter line and ${count} phrases you can adapt.`,
       path: `roles/${r.slug}.html`,
       heading: `${r.name} resume guide`,
       lead: r.sum,
@@ -182,6 +182,9 @@ ${list(all, ([t]) => `<li>${marked(t)}</li>`)}
 <ul class="ticks">
 ${list(r.skills, ([k, v]) => `<li><strong>${esc(k)}:</strong> ${marked(v)}</li>`)}
 </ul>
+<h2>A cover letter line to adapt</h2>
+<p>Say why the work matters to you, in your own words.</p>
+<p class="tip">${esc(LETTERS.role[r.id])}</p>
 <h2>Credentials to list if you have them</h2>
 <ul class="res">
 ${list(r.creds, (id) => `<li><a href="${esc(CREDS[id][3])}">${esc(CREDS[id][1])}${CREDS[id][1].includes(CREDS[id][0]) ? '' : ` (${esc(CREDS[id][0])})`}</a><span>${esc(CREDS[id][2])}</span></li>`)}
@@ -192,6 +195,11 @@ ${list(r.creds, (id) => `<li><a href="${esc(CREDS[id][3])}">${esc(CREDS[id][1])}
 <p>The person and organizations are invented.</p>
 <div class="${Resume.paper(doc.look).cls}" style="${Resume.paper(doc.look).css}">
 ${Resume.toHtml(doc, { level: 3 })}
+</div>
+<h2>Example cover letter</h2>
+<p>For an invented job, in the same design.</p>
+<div class="${Resume.paper(doc.look).cls}" style="${Resume.paper(doc.look).css}">
+${Resume.toHtml(Resume.letter(Resume.clean(example), new Date(`${UPDATED}T12:00:00`)), { level: 3 })}
 </div>`
           : ''
       }`,
@@ -234,7 +242,7 @@ ${sources(['wcag', 'pac', 'opm', 'applicant', 'usajobs', 'nist'])}`,
 /* ---------- home page blocks ---------- */
 const HOME = {
   title: 'Public Health Resume Studio: Accessible Resume Builder',
-  description: `Build a professional public health resume with phrases for ${ROLES.length} kinds of jobs. Download an accessible PDF and an editable Word file. Free and private.`,
+  description: `Build a public health resume and matching cover letter, with phrases for ${ROLES.length} kinds of jobs. Download accessible PDF and Word files. Free and private.`,
 };
 const fill = (html, name, content) => {
   const mark = new RegExp(`(<!-- ${name}:start -->)[\\s\\S]*?(<!-- ${name}:end -->)`);

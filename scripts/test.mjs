@@ -182,6 +182,45 @@ try {
   const text = await save(page, '#d-text');
   assert.match(text.bytes.toString(), /^Ana <b>Peña<\/b>\n/);
 
+  // cover letter: shares the resume's details, uses its points and has its own checks and files
+  await page.click('#docs a:has-text("Cover letter")');
+  await until(page, 'h-build');
+  assert.equal(
+    await page.getAttribute('#docs [aria-current]', 'href'),
+    await page.getAttribute('#steps a', 'href'),
+  );
+  assert.match(await page.innerText('#paper'), /Dear hiring team,/);
+  await page.fill('#f-letter-job', 'Epidemiologist II');
+  await page.fill('#f-letter-org', 'Oak <County> Health');
+  await step(page, 2);
+  await page.click('#insert-open-0');
+  await until(page, 'f-letter-open');
+  assert.match(
+    await page.inputValue('#f-letter-open'),
+    /^I am applying for the Epidemiologist II position at Oak <County> Health\./,
+  );
+  await page.click('#paper a.blank >> nth=0');
+  await until(page, 'f-letter-open');
+  await step(page, 3);
+  await page.click('#insert-proof-1');
+  assert.match(await page.inputValue('#f-letter-proof'), /^At County Health, I \w+/);
+  assert.match(await page.innerText('#form'), /your resume shows them/);
+  await step(page, 6);
+  await page.click('#checks a:has-text("Write a closing")');
+  await until(page, 'f-letter-close');
+  await page.click('#insert-close-0');
+  await step(page, 6);
+  await page.click('#checks a:has-text("Fill in [phone or email]")');
+  await until(page, 'f-letter-close');
+  await step(page, 6);
+  const letter = await save(page, '#d-pdf');
+  assert.equal(letter.name, 'Ana-b-Peña-b-Cover-letter.pdf');
+  assert.match((await save(page, '#d-word')).bytes.toString(), /Application for Epidemiologist II/);
+  assert.match((await save(page, '#d-text')).bytes.toString(), /Dear hiring team,\n\nI am applying/);
+  await page.click('#docs a:has-text("Resume")');
+  await until(page, 'h-build');
+  assert.match(await page.innerText('#paper'), /Experience/);
+
   // letters the PDF font lacks stop the PDF, because a wrong name is worse than no file
   await step(page, 1);
   await page.fill('#f-basics-name', 'Ana 山田');
@@ -216,6 +255,16 @@ try {
   await noted('isn’t a Resume Studio backup');
   await restore(backup.bytes);
   await noted('2 resumes added');
+
+  // a letter without a resume
+  await page.goto(`${url}#home`);
+  await page.click('[data-letter]');
+  await until(page, 'h-build');
+  await page.fill('#f-basics-name', 'Only Letter');
+  assert.match(await page.innerText('#paper'), /^Only Letter/);
+  await page.goto(`${url}#saved`);
+  await page.click('#saved li:first-child [data-del]');
+  await page.click('#ask-yes');
 
   // two tabs share one set of resumes
   const second = await page.context().newPage();
@@ -282,6 +331,26 @@ try {
         views++;
       }
     }
+    for (const start of ['[data-letter]', '[data-example=nurse]']) {
+      await view.goto('about:blank');
+      await view.goto(url);
+      await view.click(start);
+      await until(view, 'h-build');
+      if (start.includes('nurse')) {
+        await step(view, 7);
+        await view.fill('#f-posting', 'Requires RN and immunization experience.');
+        await view.click('#docs a:has-text("Cover letter")');
+        await until(view, 'h-build');
+      }
+      for (let n = 1; n <= 6; n++) {
+        await step(view, n);
+        await view.waitForTimeout(250);
+        await audit(view, `letter ${start} step ${n} ${at}`);
+        views++;
+      }
+    }
+    await view.click('#docs a:has-text("Resume")');
+    await until(view, 'h-build');
     await step(view, 3);
     await view.click('#phrases-work-0');
     await audit(view, `phrases dialog ${at}`);

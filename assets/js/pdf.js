@@ -275,23 +275,26 @@ const Pdf = (() => {
     }
     function heading(text, need) {
       const size = doc.look.h * (SIZE / 11);
+      const inset = { solid: 8, tint: 8, side: 11, pill: 10 }[SEC] ?? 0;
+      const max = WIDTH - inset * 2;
+      // A long heading, such as a job title in a letter, can take more than one line.
+      const tall = wrap([{ t: text, bold: true }], size, max).length * size * 1.3;
       const line = size * 1.3;
       const padded = ['solid', 'tint', 'both', 'over', 'pill'].includes(SEC) ? 7 : 0;
-      room(GAP + line + padded + 6 + need);
+      room(GAP + tall + padded + 6 + need);
       y -= GAP;
       outline.push({ title: text, page: pageNo, y: y + 2 });
-      const inset = { solid: 8, tint: 8, side: 11, pill: 10 }[SEC] ?? 0;
-      const w = width(text, 'b', size);
+      const w = Math.min(width(text, 'b', size), max);
       const top = y;
       if (SEC === 'solid' || SEC === 'tint') {
-        artifact([box(X, top - line - 5, WIDTH, line + 5, SEC === 'solid' ? TINT : PALE)]);
+        artifact([box(X, top - tall - 5, WIDTH, tall + 5, SEC === 'solid' ? TINT : PALE)]);
         y -= 2.5;
       }
       if (SEC === 'pill') {
-        artifact([roundBox(X, top - line - 5, w + 20, line + 5, (line + 5) / 2)]);
+        artifact([roundBox(X, top - tall - 5, w + 20, tall + 5, (line + 5) / 2)]);
         y -= 2.5;
       }
-      if (SEC === 'side') artifact([box(X, top - line + 1, 4, line - 1)]);
+      if (SEC === 'side') artifact([box(X, top - tall + 1, 4, tall - 1)]);
       if (SEC === 'over' || SEC === 'both') {
         artifact([rule(X, top, WIDTH, SEC === 'over' ? 1.4 : 0.7)]);
         y -= SEC === 'over' ? 4 : 2;
@@ -305,7 +308,7 @@ const Pdf = (() => {
         size,
         lead: 1.3,
         x: X + inset,
-        max: WIDTH - inset,
+        max,
         color: SEC === 'solid' || SEC === 'pill' ? WHITE : tint,
         center: doc.look.centerSec,
       });
@@ -527,6 +530,27 @@ const Pdf = (() => {
       }
       if (s.items) bullets(s.items);
     }
+    function letter(l) {
+      const gap = SIZE * 0.8;
+      y -= GAP;
+      const line = (runs, type = 'P') => flow(el(type, root), runs);
+      line([{ t: l.date }]);
+      y -= gap;
+      l.to.forEach((t) => line(t));
+      heading(l.subject.map((r) => r.t).join(''), SIZE * LEAD * 3);
+      y -= 2;
+      for (const p of [l.greeting, ...l.paras]) {
+        const h = height(p);
+        room(h < SIZE * LEAD * 5 ? h : SIZE * LEAD * 2);
+        line(p);
+        y -= gap;
+      }
+      room(SIZE * LEAD * 3);
+      line([{ t: l.sign }]);
+      y -= gap;
+      line(l.name.map((r) => ({ ...r, bold: true })));
+    }
+    if (doc.letter) letter(doc.letter);
     const inAside = (s) => SIDE > 0 && Resume.ASIDE.includes(s.id);
     doc.sections.filter((s) => !inAside(s)).forEach(section);
     if (SIDE) {

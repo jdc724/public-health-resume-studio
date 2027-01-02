@@ -266,7 +266,9 @@ const Resume = (() => {
     edu: ['degree', 'school', 'place', 'year', 'note'],
     certs: ['name', 'org', 'date', 'exp'],
     skills: ['k', 'v'],
+    letter: ['job', 'org', 'person', 'about', 'address', 'date', 'open', 'proof', 'fit', 'close', 'sign'],
   };
+  const SIGN = ['Sincerely', 'Respectfully', 'With appreciation'];
 
   /* ---------- making and cleaning ---------- */
   const uid = () => Math.random().toString(36).slice(2, 10);
@@ -332,6 +334,10 @@ const Resume = (() => {
       pubs: str(raw.pubs, 20000),
       langs: str(raw.langs),
       posting: str(raw.posting, 40000),
+      letter: {
+        ...Object.fromEntries(FIELDS.letter.map((k) => [k, str(raw.letter?.[k])])),
+        sign: oneOf(raw.letter?.sign, SIGN, SIGN[0]),
+      },
       t: Number(raw.t) || Date.now(),
     };
   }
@@ -514,7 +520,64 @@ const Resume = (() => {
     };
   }
 
+  /* ---------- the cover letter: the same header and design, with a letter below it ---------- */
+  const PARTS = ['open', 'proof', 'fit', 'close'];
+  const hasLetter = (r) => [...PARTS, 'job', 'org'].some((k) => tidy(r.letter[k]));
+  const today = (d = new Date()) => `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+  function letter(r, now) {
+    const l = r.letter;
+    const doc = build(r);
+    return {
+      ...doc,
+      title: doc.author ? `${doc.author}, cover letter` : 'Cover letter',
+      sections: [],
+      letter: {
+        date: tidy(l.date) || today(now),
+        to: [
+          [l.person, 'person'],
+          [l.about, 'about'],
+          [l.org || '[Organization]', 'org'],
+          ...lines(l.address).map((t) => [t, 'address']),
+        ]
+          .filter(([t]) => tidy(t))
+          .map(([t, k]) => runs(t, `letter.${k}`)),
+        subject: runs(`Application for ${tidy(l.job) || '[job title]'}`, 'letter.job'),
+        // Uses the full name, so nobody's title or gender is guessed.
+        greeting: runs(`Dear ${tidy(l.person) || 'hiring team'},`, 'letter.person'),
+        paras: PARTS.flatMap((k) => lines(l[k]).map((t) => runs(t, `letter.${k}`))),
+        sign: `${l.sign},`,
+        name: doc.name,
+      },
+    };
+  }
+  // Turns a resume point into a sentence: "Raised coverage" becomes "At the county, I raised coverage."
+  function sentence(e, point) {
+    const t = tidy(point).replace(/[.;]$/, '');
+    const verb = /^[A-Z]{2}/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1);
+    const where = tidy(e.org) ? `At ${tidy(e.org)}, I ` : tidy(e.title) ? `As ${tidy(e.title)}, I ` : 'I ';
+    return `${where}${verb}.`;
+  }
+  const fillIn = (t, l) =>
+    t.replaceAll('{job}', tidy(l.job) || '[job title]').replaceAll('{org}', tidy(l.org) || '[organization]');
+
   function toText(doc) {
+    if (doc.letter) {
+      const l = doc.letter;
+      return `${[
+        join(plain(doc.name), doc.creds),
+        doc.contact.map((c) => c.t).join(' | '),
+        '',
+        l.date,
+        '',
+        ...l.to.map(plain),
+        '',
+        plain(l.subject),
+        '',
+        ...[l.greeting, ...l.paras].flatMap((p) => [plain(p), '']),
+        l.sign,
+        plain(l.name),
+      ].join('\n')}\n`;
+    }
     const out = [join(plain(doc.name), doc.creds), doc.contact.map((c) => c.t).join(' | '), ''];
     for (const s of doc.sections) {
       out.push(s.h.toUpperCase(), '');
@@ -556,6 +619,11 @@ const Resume = (() => {
           })
           .join('')}</ul>`
       : '';
+    const l = doc.letter;
+    const text = (p, cls = '') => `<p${cls && ` class="${cls}"`}>${show(p)}</p>`;
+    const body =
+      l &&
+      `<div class="r-letter"><p>${esc(l.date)}</p><div>${l.to.map((t) => text(t)).join('')}</div><${h(1)} class="r-h"><span>${show(l.subject)}</span></${h(1)}>${[l.greeting, ...l.paras].map((p) => text(p)).join('')}<p>${esc(l.sign)}</p>${text(l.name, 'r-sign')}</div>`;
     const list = (items) => `<ul class="r-list">${items.map((i) => `<li>${show(i)}</li>`).join('')}</ul>`;
     const entry = (e) =>
       `<div class="r-entry"><div class="r-top"><${h(2)}>${show(e.title)}</${h(2)}>${e.org.length ? `<p class="r-org">${show(e.org)}</p>` : ''}${e.dates ? `<p class="r-dates">${esc(e.dates)}</p>` : ''}</div>${e.note.length ? `<p>${show(e.note)}</p>` : ''}${e.bullets.length ? list(e.bullets) : ''}</div>`;
@@ -573,13 +641,13 @@ const Resume = (() => {
         ? `<span class="r-pic r-mono" aria-hidden="true">${esc(doc.initials)}</span>`
         : '';
     if (!doc.look.col)
-      return `<div class="r-head"><div>${name}${contact}</div>${pic}</div>${doc.sections.map(section).join('\n')}`;
+      return `<div class="r-head"><div>${name}${contact}</div>${pic}</div>${body ?? doc.sections.map(section).join('\n')}`;
     const part = (aside) =>
       doc.sections
         .filter((s) => ASIDE.includes(s.id) === aside)
         .map(section)
         .join('\n');
-    return `<div class="r-cols"><div class="r-head">${name}</div><div class="r-aux">${contact}${pic}</div><div class="r-main">${part(false)}</div><div class="r-side">${part(true)}</div></div>`;
+    return `<div class="r-cols"><div class="r-head">${name}</div><div class="r-aux">${contact}${pic}</div><div class="r-main">${body ?? part(false)}</div><div class="r-side">${part(true)}</div></div>`;
   }
 
   /* ---------- checks ---------- */
@@ -589,16 +657,11 @@ const Resume = (() => {
     /\d|\b(one|two|three|four|five|six|seven|eight|nine|ten|dozen|half|hundred|thousand|million)\b/i;
   const quote = (s, n = 48) => `“${s.length > n ? `${s.slice(0, n).trim()}…` : s}”`;
 
-  // layout: what the PDF writer measured, { pages, fill, missing }.
-  function check(r, layout = {}, today = new Date()) {
-    const out = [];
-    const fix = (text, f) => out.push({ level: 'fix', text, f });
-    const better = (text, f) => out.push({ level: 'better', text, f });
-    const b = r.basics;
-    const now = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
-    const federal = r.setting === 'federal';
-    const doc = build(r);
+  const ME = /(?<![A-Z][a-z]* )\bI(’m|'m|’ve|'ve)?\s+[a-z]|\bmy\b/;
 
+  // Checks that a resume and a letter share: contact details, letters the typeface lacks, private details.
+  function common(r, doc, layout, fix, better) {
+    const b = r.basics;
     if (!tidy(b.name)) fix('Add your name.', 'basics.name');
     if (!tidy(b.email) && !tidy(b.phone)) fix('Add an email address or phone number.', 'basics.email');
     else if (tidy(b.email) && !isEmail(tidy(b.email)))
@@ -609,6 +672,37 @@ const Resume = (() => {
         'basics.email',
       );
     if (tidy(b.link) && !webUrl(b.link)) fix('Your web link isn’t a complete address.', 'basics.link');
+    if (layout.missing?.length)
+      fix(
+        `${FONTS[doc.look.font].label} doesn’t have ${layout.missing.join(' ')}. ${doc.look.font === 'clear' ? 'Choose another typeface, or download the Word file.' : 'Download the Word file instead, or change the spelling.'}`,
+        'font',
+      );
+    if (r.photo && r.setting === 'federal')
+      fix('Remove the photo. USAJOBS says to leave photos out.', 'photo');
+    const body = toText(doc);
+    if (/\b\d{3}-\d{2}-\d{4}\b/.test(body)) fix('Remove what looks like a Social Security number.');
+    if (/date of birth|\bborn on\b/i.test(body)) fix('Remove your date of birth.');
+    if (/^\d+\s+\S+/.test(tidy(b.city)))
+      better('City and state are enough. Leave out your street address.', 'basics.city');
+    return body;
+  }
+  const collector = () => {
+    const out = [];
+    return {
+      out,
+      fix: (text, f) => out.push({ level: 'fix', text, f }),
+      better: (text, f) => out.push({ level: 'better', text, f }),
+    };
+  };
+
+  // layout: what the PDF writer measured, { pages, fill, missing }.
+  function check(r, layout = {}, today = new Date()) {
+    const { out, fix, better } = collector();
+    const now = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+    const federal = r.setting === 'federal';
+    const doc = build(r);
+    const body = common(r, doc, layout, fix, better);
+
     if (!doc.sections.some((s) => s.entries)) fix('Add at least one job, project or degree.', 'work');
 
     const seen = new Set();
@@ -627,13 +721,6 @@ const Resume = (() => {
         }
       }
     }
-    if (layout.missing?.length)
-      fix(
-        `${FONTS[doc.look.font].label} doesn’t have ${layout.missing.join(' ')}. ${doc.look.font === 'clear' ? 'Choose another typeface, or download the Word file.' : 'Download the Word file instead, or change the spelling.'}`,
-        'font',
-      );
-
-    if (r.photo && federal) fix('Remove the photo. USAJOBS says to leave photos out.', 'photo');
     if (doc.look.col && federal)
       better('Choose a design with one column. Federal hiring staff recommend it.', 'style');
 
@@ -688,14 +775,9 @@ const Resume = (() => {
         r[k].flatMap((e, i) => e.bullets.map((t, j) => [`${k}.${i}.bullets.${j}`, t])),
       ),
     ];
-    const first = texts.find(([, t]) => /(?<![A-Z][a-z]* )\bI(’m|'m|’ve|'ve)?\s+[a-z]|\bmy\b/.test(t));
+    const first = texts.find(([, t]) => ME.test(t));
     if (first) better('Leave out “I” and “my”. Resumes drop them.', first[0]);
     if (tidy(r.summary).length > 480) better('Shorten the summary to three or four sentences.', 'summary');
-    const body = toText(doc);
-    if (/\b\d{3}-\d{2}-\d{4}\b/.test(body)) fix('Remove what looks like a Social Security number.');
-    if (/date of birth|\bborn on\b/i.test(body)) fix('Remove your date of birth.');
-    if (/^\d+\s+\S+/.test(tidy(b.city)))
-      better('City and state are enough. Leave out your street address.', 'basics.city');
     if (/references (are )?available/i.test(body))
       better('Remove “references available”. Employers will ask when they need them.');
     if (!r.skills.some((s) => tidy(s.v))) better('Add a short skills section.', 'skills');
@@ -706,6 +788,53 @@ const Resume = (() => {
       );
     else if (layout.pages === 2 && layout.fill < 0.18)
       better('Only a few lines reach page 2. Trim a point or two, or choose the compact style.', 'style');
+    return out;
+  }
+
+  function checkLetter(r, layout = {}, now = new Date()) {
+    const { out, fix, better } = collector();
+    const l = r.letter;
+    const doc = letter(r, now);
+    common(r, doc, layout, fix, better);
+    if (!tidy(l.job)) fix('Add the job title.', 'letter.job');
+    if (!tidy(l.org)) fix('Add the organization.', 'letter.org');
+    if (!tidy(l.open)) fix('Write an opening.', 'letter.open');
+    if (!tidy(l.proof)) fix('Add evidence that you can do the job.', 'letter.proof');
+    if (!tidy(l.fit)) better('Say why you want to work there.', 'letter.fit');
+    if (!tidy(l.close)) fix('Write a closing.', 'letter.close');
+    const seen = new Set();
+    for (const run of doc.letter.paras.flat())
+      if (run.kind === 'blank' && !seen.has(run.f + run.t)) {
+        seen.add(run.f + run.t);
+        fix(`Fill in ${run.t}.`, run.f);
+      }
+
+    const text = doc.letter.paras.map(plain).join(' ');
+    const words = text.split(/\s+/).filter(Boolean).length;
+    // The usual mistake with a reused letter: the last employer's name is still in it.
+    if (words && tidy(l.org) && !text.toLowerCase().includes(tidy(l.org).toLowerCase()))
+      fix(
+        `The letter never mentions ${tidy(l.org)}. Check that no other employer’s name is in it.`,
+        'letter.open',
+      );
+    if (tidy(l.proof) && !NUMBER.test(l.proof.replace(/\[[^\]]*\]/g, '')))
+      better('Add a number to your evidence, such as people served or time saved.', 'letter.proof');
+    if (words > 420) better(`The letter is ${words} words. Aim for 200 to 400.`, 'letter.proof');
+    else if (words && words < 120 && tidy(l.close))
+      better(`The letter is only ${words} words. Add an example of your work.`, 'letter.proof');
+    const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean);
+    const selfish = sentences.filter((t) => /^I\b/.test(t)).length;
+    if (sentences.length > 5 && selfish / sentences.length > 0.6)
+      better(`${selfish} of ${sentences.length} sentences start with “I”. Vary them.`, 'letter.proof');
+    const copied = ENTRIES.flatMap((k) => r[k].flatMap((e) => e.bullets.map(tidy))).filter(
+      (t) => t.length > 40 && text.toLowerCase().includes(t.toLowerCase().replace(/[.;]$/, '')),
+    );
+    if (copied.length)
+      better(
+        `${quote(copied[0])} is word for word from your resume. Add how you did it or why it matters to them.`,
+        'letter.proof',
+      );
+    if (layout.pages > 1) better('Keep the letter to one page.', 'letter.proof');
     return out;
   }
 
@@ -755,6 +884,13 @@ const Resume = (() => {
     toText,
     toHtml,
     check,
+    letter,
+    checkLetter,
+    hasLetter,
+    today,
+    sentence,
+    fillIn,
+    SIGN,
     match,
   };
 })();

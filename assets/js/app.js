@@ -42,7 +42,9 @@
   let step = 1;
   let opened = new Set(); // jobs that are unfolded, such as "work.0"
 
-  const STEPS = [
+  let mode = 'build'; // which document is open: build is the resume, letter is its cover letter
+
+  const RESUME_STEPS = [
     ['Contact', () => contactStep()],
     ['Summary', () => summaryStep()],
     ['Experience', () => entriesStep('work', 'Start with your current or latest job.')],
@@ -53,6 +55,17 @@
     ['Design', () => designStep()],
     ['Review and download', () => reviewStep()],
   ];
+  const LETTER_STEPS = [
+    ['Job and employer', () => employerStep()],
+    ['Opening', () => openingStep()],
+    ['Your evidence', () => proofStep()],
+    ['Why them, and closing', () => fitStep()],
+    ['Design', () => designStep()],
+    ['Review and download', () => letterReview()],
+  ];
+  const steps = () => (mode === 'letter' ? LETTER_STEPS : RESUME_STEPS);
+  const docNow = () => (mode === 'letter' ? Resume.letter(current) : Resume.build(current));
+  const LETTER_STEP_OF = { open: 2, proof: 3, fit: 4, close: 4, sign: 4 }; // the rest are on step 1
   const STEP_OF = {
     basics: 1,
     summary: 2,
@@ -69,7 +82,14 @@
     font: 8,
     photo: 8,
   };
-  const linkTo = (f) => `./#build/${current.id}/${STEP_OF[f.split('.')[0]]}/${f}`;
+  // Where to go to edit a field, staying in the document that's open when it can be edited there.
+  const linkTo = (f) => {
+    const [part, key] = f.split('.');
+    if (part === 'letter') return `./#letter/${current.id}/${LETTER_STEP_OF[key] ?? 1}/${f}`;
+    if (mode === 'letter' && part === 'basics') return `./#letter/${current.id}/1/${f}`;
+    if (mode === 'letter' && STEP_OF[part] === 8) return `./#letter/${current.id}/5/${f}`;
+    return `./#build/${current.id}/${STEP_OF[part]}/${f}`;
+  };
 
   /* ---------- reading and writing fields by path, such as work.0.bullets.2 ---------- */
   const fid = (path) => `f-${path.replaceAll('.', '-')}`;
@@ -79,6 +99,8 @@
     const last = keys.pop();
     keys.reduce((o, k) => o[k], current)[last] = v;
   };
+
+  const marked = (t) => esc(t).replace(/\[[^\]]+\]/g, '<span class="blank">$&</span>');
 
   /* ---------- form pieces ---------- */
   function input(path, label, { help = '', type = 'text', auto = '', wide = false, more = '' } = {}) {
@@ -125,12 +147,14 @@
     `<div class="row">${n > 1 ? `<button type="button" data-act="up" data-p="${path}" id="up-${path.replaceAll('.', '-')}"${i ? '' : ' disabled'}>Move up<span class="vh"> ${esc(what)}</span></button><button type="button" data-act="down" data-p="${path}" id="down-${path.replaceAll('.', '-')}"${i < n - 1 ? '' : ' disabled'}>Move down<span class="vh"> ${esc(what)}</span></button>` : ''}<button type="button" class="link" data-act="remove" data-p="${path}">Remove<span class="vh"> ${esc(what)}</span></button></div>`;
 
   /* ---------- steps ---------- */
+  const details = () =>
+    `<div class="grid">${input('basics.name', 'Your name', { auto: 'name' })}${input('basics.creds', 'Letters after your name', { help: 'For example, MPH, RN' })}${input('basics.email', 'Email', { type: 'email', auto: 'email' })}${input('basics.phone', 'Phone', { type: 'tel', auto: 'tel' })}${input('basics.city', 'City and state', { help: 'Leave out your street address' })}${input('basics.link', 'LinkedIn or website', { type: 'text', auto: 'url', help: 'Optional', more: ' inputmode="url"' })}</div>`;
   const contactStep = () =>
     `${pick('setting', 'Where are you applying?', Object.entries(Resume.SETTINGS))}${
       current.setting === 'federal'
         ? '<p class="tip">USAJOBS accepts resumes of two pages or less. Each job needs its start and end month and the hours you worked per week. We’ll check for both.</p>'
         : ''
-    }<div class="grid">${input('basics.name', 'Your name', { auto: 'name' })}${input('basics.creds', 'Letters after your name', { help: 'For example, MPH, RN' })}${input('basics.email', 'Email', { type: 'email', auto: 'email' })}${input('basics.phone', 'Phone', { type: 'tel', auto: 'tel' })}${input('basics.city', 'City and state', { help: 'Leave out your street address' })}${input('basics.link', 'LinkedIn or website', { type: 'text', auto: 'url', help: 'Optional', more: ' inputmode="url"' })}</div>
+    }${details()}
 ${input('name', 'What should we call this resume?', { help: 'Only you see this. It helps if you keep one for each job.' })}`;
 
   function summaryStep() {
@@ -355,25 +379,94 @@ ${area('pubs', SECTIONS.pubs, { help: 'One on each line.', rows: 3 })}`;
       'paper',
       'Paper',
       Object.entries(Resume.PAPERS).map(([k, [t]]) => [k, t]),
-    )}
+    )}${
+      mode === 'letter'
+        ? '<p class="tip">Your resume uses the same design, so the two match.</p>'
+        : `
 <h3 id="h-order">Section order</h3><p class="help">Put what matters most for this job near the top.<span id="order-help"${Resume.STYLES[current.style].col ? '' : ' hidden'}> In this design, skills, licenses and languages go in the side column. Word files have one column.</span></p><ol class="order" aria-labelledby="h-order">${order
-      .map(
-        (s, i) =>
-          `<li><span>${SECTIONS[s]}${filled.has(s) ? '' : ' <span class="mut">(empty)</span>'}</span><div class="tools">${tool('up', `order.${i}`, `Move ${SECTIONS[s]} up`, i === 0)}${tool('down', `order.${i}`, `Move ${SECTIONS[s]} down`, i === order.length - 1)}</div></li>`,
-      )
-      .join('')}</ol>`;
+            .map(
+              (s, i) =>
+                `<li><span>${SECTIONS[s]}${filled.has(s) ? '' : ' <span class="mut">(empty)</span>'}</span><div class="tools">${tool('up', `order.${i}`, `Move ${SECTIONS[s]} up`, i === 0)}${tool('down', `order.${i}`, `Move ${SECTIONS[s]} down`, i === order.length - 1)}</div></li>`,
+            )
+            .join('')}</ol>`
+    }`;
   };
+
+  /* ---------- cover letter steps ---------- */
+  const employerStep = () =>
+    `<p class="mut">The letter uses your resume’s contact details, design and job posting.</p>
+<div class="grid">${input('letter.job', 'Job title', { help: 'As written in the posting' })}${input('letter.org', 'Organization')}${input('letter.person', 'Hiring manager’s name', { help: 'Optional. Worth a quick search' })}${input('letter.about', 'Their job title', { help: 'Optional' })}</div>
+${area('letter.address', 'Address', { help: 'Optional. One line for each part.', rows: 2 })}
+${input('letter.date', 'Date', { help: `Leave empty to use the day you download it, such as ${Resume.today()}.` })}
+<h3>Your details</h3><p class="help">Changing these also changes your resume.</p>${details()}`;
+  // A list of templates. Each adds its text to a field, with the job and organization filled in.
+  const templates = (key, title) =>
+    `<h3>${title}</h3><ul class="phrases">${LETTERS[key]
+      .map(([label, text], i) => {
+        const t = Resume.fillIn(text, current.letter);
+        return `<li><div><b>${esc(label)}</b><br>${marked(t)}</div>${adder(key, t, label, i)}</li>`;
+      })
+      .join('')}</ul>`;
+  const adder = (key, t, label, i) =>
+    `<button type="button" data-act="insert" data-p="${key}" data-t="${esc(t)}" id="insert-${key}-${i}">Use<span class="vh"> ${esc(label)}</span></button>`;
+  const openingStep = () =>
+    `${area('letter.open', 'Opening', { help: 'Name the job, then give your strongest reason in two or three sentences.', rows: 6 })}${templates('open', 'Ways to start')}`;
+  function proofStep() {
+    const points = ENTRIES.flatMap((k) =>
+      current[k].flatMap((e) =>
+        e.bullets.filter((b) => b.trim() && !/\[[^\]]*\]/.test(b)).map((b) => [Resume.sentence(e, b), b]),
+      ),
+    );
+    const { have } = Resume.match(current);
+    return `${area('letter.proof', 'Your evidence', { help: 'One or two examples that fit this job. Say how you did it and what changed.', rows: 9 })}${
+      have.length
+        ? `<div class="tip"><h3>The posting asks for these, and your resume shows them</h3><p>${have.map(esc).join(', ')}.</p></div>`
+        : current.posting.trim()
+          ? ''
+          : `<p class="mut"><a href="./#build/${current.id}/7/posting">Paste the job posting</a> to see which of your strengths it asks for.</p>`
+    }<h3>From your resume</h3>${
+      points.length
+        ? `<p class="mut">Choose one or two, then add what the resume leaves out.</p><ul class="phrases">${points
+            .map(([t], i) => `<li><span>${esc(t)}</span>${adder('proof', t, t, i)}</li>`)
+            .join('')}</ul>`
+        : `<p class="mut">Finished points from <a href="./#build/${current.id}/3">your experience</a> appear here, ready to use.</p>`
+    }`;
+  }
+  const fitStep = () => {
+    const role = ROLE[current.role];
+    const line = role ? LETTERS.role[role.id] : '';
+    return `${area('letter.fit', 'Why this organization', { help: 'Two or three sentences that you couldn’t send to anyone else.', rows: 5 })}${templates('fit', 'Ways to say it')}${
+      line
+        ? `<h3>About the work itself</h3><ul class="phrases"><li><span>${esc(line)}</span>${adder('fit', line, 'this sentence', 'role')}</li></ul>`
+        : ''
+    }${area('letter.close', 'Closing', { rows: 4 })}${templates('close', 'Ways to close')}${pick(
+      'letter.sign',
+      'Sign off',
+      Resume.SIGN.map((v) => [v, v]),
+    )}`;
+  };
+  const letterReview = () =>
+    `<div id="checks">${checksHtml()}</div>
+<h3>Download</h3><p class="mut">Send it in the same format as your resume. For an email, copy the text into the message instead.</p>
+${downloads()}
+<h3>Applying for something else?</h3><p class="mut">Make a copy of this resume and letter, then change the employer and the reasons.</p>
+<div class="row"><button type="button" id="d-dup">Make a copy</button></div>`;
+
+  const downloads = () =>
+    `<div class="row"><button type="button" class="go" id="d-pdf">Download PDF</button><button type="button" id="d-word">Download for Word</button><button type="button" id="d-text">Download plain text</button><button type="button" id="d-copy">Copy text</button></div>
+<p id="d-note" class="mut" role="status"></p>`;
 
   function reviewStep() {
     return `<div id="checks">${checksHtml()}</div>
 <h3>Download</h3><p class="mut">Use the PDF unless the employer asks for Word. Use plain text for online forms.</p>
-<div class="row"><button type="button" class="go" id="d-pdf">Download PDF</button><button type="button" id="d-word">Download for Word</button><button type="button" id="d-text">Download plain text</button><button type="button" id="d-copy">Copy text</button></div>
-<p id="d-note" class="mut" role="status"></p>
+${downloads()}
+<h3>Add a cover letter</h3><p class="mut">It matches this design and can use points from this resume.</p>
+<div class="row"><a class="btn" href="./#letter/${current.id}/1">${Resume.hasLetter(current) ? 'Open' : 'Write'} the cover letter</a></div>
 <h3>Applying for something else?</h3><p class="mut">Make a copy and adjust it, so each application gets its own resume.</p>
 <div class="row"><button type="button" id="d-dup">Make a copy</button></div>`;
   }
   function checksHtml() {
-    const list = Resume.check(current, measured ?? {});
+    const list = (mode === 'letter' ? Resume.checkLetter : Resume.check)(current, measured ?? {});
     const part = (level) =>
       list
         .filter((c) => c.level === level)
@@ -388,15 +481,27 @@ ${area('pubs', SECTIONS.pubs, { help: 'One on each line.', rows: 3 })}`;
   function drawBuild(focusPath) {
     const r = current;
     $('h-build').textContent = r.name;
-    $('steps').innerHTML = STEPS.map(
-      ([n], i) =>
-        `<li><a href="./#build/${r.id}/${i + 1}"${i + 1 === step ? ' aria-current="step"' : ''}>${n}</a></li>`,
-    ).join('');
-    const go = (n, label, cls = '') => `<a class="btn ${cls}" href="./#build/${r.id}/${n}">${label}</a>`;
+    const all = steps();
+    $('docs').innerHTML = [
+      ['build', 'Resume'],
+      ['letter', 'Cover letter'],
+    ]
+      .map(
+        ([m, label]) =>
+          `<li><a href="./#${m}/${r.id}/1"${m === mode ? ' aria-current="true"' : ''}>${label}</a></li>`,
+      )
+      .join('');
+    $('steps').innerHTML = all
+      .map(
+        ([n], i) =>
+          `<li><a href="./#${mode}/${r.id}/${i + 1}"${i + 1 === step ? ' aria-current="step"' : ''}>${n}</a></li>`,
+      )
+      .join('');
+    const go = (n, label, cls = '') => `<a class="btn ${cls}" href="./#${mode}/${r.id}/${n}">${label}</a>`;
     $('form').innerHTML =
-      `<h2 id="h-step" tabindex="-1">${STEPS[step - 1][0]}</h2>${STEPS[step - 1][1]()}<div class="row pager">${step > 1 ? go(step - 1, 'Back') : ''}${step < STEPS.length ? go(step + 1, `Next: ${STEPS[step][0].toLowerCase()}`, 'go') : ''}</div><p class="err" id="unsaved" role="alert">${stored ? '' : UNSAVED}</p>`;
-    if (step === 7) drawMatch();
-    if (step === 9) bindReview();
+      `<h2 id="h-step" tabindex="-1">${all[step - 1][0]}</h2>${all[step - 1][1]()}<div class="row pager">${step > 1 ? go(step - 1, 'Back') : ''}${step < all.length ? go(step + 1, `Next: ${all[step][0].toLowerCase()}`, 'go') : ''}</div><p class="err" id="unsaved" role="alert">${stored ? '' : UNSAVED}</p>`;
+    if (mode === 'build' && step === 7) drawMatch();
+    if (step === all.length) bindReview();
     drawPaper();
     if (focusPath) focusOn(fid(focusPath));
   }
@@ -415,8 +520,9 @@ ${area('pubs', SECTIONS.pubs, { help: 'One on each line.', rows: 3 })}`;
   let measured = null; // pages and missing characters in the PDF
   let timer;
   function drawPaper() {
-    const doc = Resume.build(current);
+    const doc = docNow();
     const box = $('paper');
+    box.setAttribute('aria-label', mode === 'letter' ? 'Your cover letter' : 'Your resume');
     const top = box.scrollTop;
     const { cls, css } = Resume.paper(doc.look);
     box.className = cls;
@@ -431,9 +537,9 @@ ${area('pubs', SECTIONS.pubs, { help: 'One on each line.', rows: 3 })}`;
   async function measure() {
     const r = current;
     try {
-      const files = await loadFonts(Resume.build(r).look.font);
+      const files = await loadFonts(docNow().look.font);
       if (r !== current || view !== 'build') return;
-      const doc = Resume.build(r);
+      const doc = docNow();
       if (Resume.FONTS[doc.look.font].file !== files.name) return; // a newer choice is on its way
       measured = Pdf.measure(doc, files);
       $('pages').innerHTML =
@@ -484,7 +590,7 @@ ${area('pubs', SECTIONS.pubs, { help: 'One on each line.', rows: 3 })}`;
     if (path === 'setting') return redraw(t.id);
     if (path === 'name') $('h-build').textContent = t.value || 'My resume';
     if (path === 'posting') drawMatch();
-    if (path === 'style') $('order-help').hidden = !Resume.STYLES[t.value].col;
+    if (path === 'style' && $('order-help')) $('order-help').hidden = !Resume.STYLES[t.value].col;
     if (path === 'style')
       form.querySelector('#f-font .opt > span').textContent =
         `The design’s own (${Resume.FONTS[Resume.STYLES[t.value].font].label})`;
@@ -624,13 +730,18 @@ ${area('pubs', SECTIONS.pubs, { help: 'One on each line.', rows: 3 })}`;
       save();
       redraw(p === 'summary' ? fid('summary') : fid('skills.0.v'));
       say('Template added. Replace the words in brackets.');
+    } else if (act === 'insert') {
+      const old = current.letter[p].trimEnd();
+      current.letter[p] = old ? `${old}${p === 'proof' ? ' ' : '\n\n'}${t.dataset.t}` : t.dataset.t;
+      save();
+      redraw(fid(`letter.${p}`));
+      say('Added. Make it your own.');
     } else if (act === 'phrases') openPhrases(p);
   });
 
   /* ---------- phrases ---------- */
   const roleOptions = `<option value="">All jobs</option>${ROLES.map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join('')}`;
   $('ph-r').innerHTML = $('pb-r').innerHTML = roleOptions;
-  const marked = (t) => esc(t).replace(/\[[^\]]+\]/g, '<span class="blank">$&</span>');
   // The same list is used on its own page and in the builder's dialog.
   function drawPhrases(box, label, level) {
     const words = $(`${box}-q`).value.toLowerCase().split(/\s+/).filter(Boolean);
@@ -695,7 +806,7 @@ ${area('pubs', SECTIONS.pubs, { help: 'One on each line.', rows: 3 })}`;
 
   /* ---------- downloads ---------- */
   const fileName = (ext) =>
-    `${[Resume.tidy(current.basics.name), 'Resume']
+    `${[Resume.tidy(current.basics.name), mode === 'letter' ? 'Cover letter' : 'Resume']
       .filter(Boolean)
       .join(' ')
       .replace(/[^\p{L}\p{M}\p{N}]+/gu, '-')}.${ext}`;
@@ -724,7 +835,7 @@ ${area('pubs', SECTIONS.pubs, { help: 'One on each line.', rows: 3 })}`;
       }));
   };
   const makePdf = async () => {
-    const doc = Resume.build(current);
+    const doc = docNow();
     return Pdf.make(doc, await loadFonts(doc.look.font));
   };
   function bindReview() {
@@ -744,19 +855,16 @@ ${area('pubs', SECTIONS.pubs, { help: 'One on each line.', rows: 3 })}`;
       }
     };
     $('d-word').onclick = () => {
-      download(Docx.make(Resume.build(current)), fileName('docx'));
+      download(Docx.make(docNow()), fileName('docx'));
       note('Word file downloaded. You can edit everything in it.');
     };
     $('d-text').onclick = () => {
-      download(
-        new Blob([Resume.toText(Resume.build(current))], { type: 'text/plain;charset=utf-8' }),
-        fileName('txt'),
-      );
+      download(new Blob([Resume.toText(docNow())], { type: 'text/plain;charset=utf-8' }), fileName('txt'));
       note('Plain text downloaded.');
     };
     $('d-copy').onclick = async () => {
       try {
-        await navigator.clipboard.writeText(Resume.toText(Resume.build(current)));
+        await navigator.clipboard.writeText(Resume.toText(docNow()));
         note('Text copied.');
       } catch {
         note('Your browser blocked copying. Download the plain text instead.');
@@ -766,16 +874,16 @@ ${area('pubs', SECTIONS.pubs, { help: 'One on each line.', rows: 3 })}`;
   }
 
   /* ---------- home and saved resumes ---------- */
-  function create(raw, name) {
+  function create(raw, name, to = 'build') {
     const r = Resume.clean({ ...raw, id: Resume.uid(), name, t: Date.now() });
     S.resumes.unshift(r);
     opened = new Set(r.work.length ? ['work.0'] : []);
     current = null;
     save();
-    location.hash = `#build/${r.id}/1`;
+    location.hash = `#${to}/${r.id}/1`;
   }
   const duplicate = (r) => {
-    create(JSON.parse(JSON.stringify(r)), `${r.name} (copy)`.slice(0, 120));
+    create(JSON.parse(JSON.stringify(r)), `${r.name} (copy)`.slice(0, 120), mode);
     say('Copy made. You are now editing the copy.');
   };
   const byDate = () => [...S.resumes].sort((a, b) => b.t - a.t);
@@ -789,7 +897,7 @@ ${area('pubs', SECTIONS.pubs, { help: 'One on each line.', rows: 3 })}`;
     $('peek').style.cssText = css;
     $('peek').innerHTML = Resume.toHtml(ex, { level: 2 });
     $('start').innerHTML =
-      `${S.resumes.length ? `<h2>Keep going</h2><ul class="rows">${byDate().slice(0, 3).map(resumeRow).join('')}</ul>` : ''}<h2>What job do you want?</h2><p class="mut">Your choice sets the suggestions. You can use any section and any phrase.</p><ul class="rows">${ROLES.map((r) => `<li><button type="button" data-role="${r.id}"><b>${esc(r.name)}</b><small>${esc(r.sum)}</small></button></li>`).join('')}</ul><h2>See a finished one first</h2><p class="mut">Open an example and change anything. The people in them are invented.</p><div class="row">${Object.entries(
+      `${S.resumes.length ? `<h2>Keep going</h2><ul class="rows">${byDate().slice(0, 3).map(resumeRow).join('')}</ul>` : ''}<h2>What job do you want?</h2><p class="mut">Your choice sets the suggestions. You can use any section and any phrase.</p><ul class="rows">${ROLES.map((r) => `<li><button type="button" data-role="${r.id}"><b>${esc(r.name)}</b><small>${esc(r.sum)}</small></button></li>`).join('')}</ul><h2>Only need a cover letter?</h2><p class="mut">Start with the letter. You can add the resume later, in the same design.</p><div class="row"><button type="button" data-letter>Write a cover letter</button></div><h2>See a finished one first</h2><p class="mut">Each example has a resume and a cover letter. Open one and change anything. The people in them are invented.</p><div class="row">${Object.entries(
         EXAMPLES,
       )
         .map(([k, e]) => `<button type="button" data-example="${k}">${esc(e.label)} example</button>`)
@@ -800,7 +908,8 @@ ${area('pubs', SECTIONS.pubs, { help: 'One on each line.', rows: 3 })}`;
     if (b?.dataset.example) {
       const ex = EXAMPLES[b.dataset.example];
       create(ex, ex.name);
-    } else if (b?.dataset.role) {
+    } else if (b && 'letter' in b.dataset) create({}, 'My application', 'letter');
+    else if (b?.dataset.role) {
       const r = ROLE[b.dataset.role];
       create({ role: r.id, work: [Resume.newEntry()] }, `${r.name} resume`);
     }
@@ -808,7 +917,7 @@ ${area('pubs', SECTIONS.pubs, { help: 'One on each line.', rows: 3 })}`;
   function drawSaved() {
     const list = byDate();
     $('saved').innerHTML = list.length
-      ? `<ul class="order">${list.map((r) => `<li><div><a href="./#build/${r.id}/1"><b>${esc(r.name)}</b></a><br><span class="mut">Last changed ${when(r)}</span></div><div class="row"><button type="button" data-dup="${r.id}">Copy<span class="vh"> ${esc(r.name)}</span></button><button type="button" data-del="${r.id}">Delete<span class="vh"> ${esc(r.name)}</span></button></div></li>`).join('')}</ul>`
+      ? `<ul class="order">${list.map((r) => `<li><div><a href="./#build/${r.id}/1"><b>${esc(r.name)}</b></a><br><span class="mut">Last changed ${when(r)}</span></div><div class="row"><a class="btn" href="./#letter/${r.id}/1">${Resume.hasLetter(r) ? 'Cover letter' : 'Add a cover letter'}<span class="vh"> for ${esc(r.name)}</span></a><button type="button" data-dup="${r.id}">Copy<span class="vh"> ${esc(r.name)}</span></button><button type="button" data-del="${r.id}">Delete<span class="vh"> ${esc(r.name)}</span></button></div></li>`).join('')}</ul>`
       : '<p>You haven’t started a resume yet. <a href="./#home">Choose a job to begin</a>.</p>';
     $('backup').disabled = $('clear').disabled = !list.length;
   }
@@ -893,9 +1002,11 @@ ${area('pubs', SECTIONS.pubs, { help: 'One on each line.', rows: 3 })}`;
   function route(first) {
     const [to, id, n, path] = decodeURIComponent(location.hash.slice(1)).split('/');
     if (to === 'main') return;
-    const r = to === 'build' ? S.resumes.find((x) => x.id === id) : null;
+    const r = ['build', 'letter'].includes(to) ? S.resumes.find((x) => x.id === id) : null;
     const next = r ? 'build' : ['saved', 'phrases'].includes(to) ? to : 'home';
-    const moved = next !== view || r !== current;
+    const moved = next !== view || r !== current || (r && to !== mode);
+    if (r && to !== mode) measured = null;
+    mode = r ? to : 'build';
     if (r !== current) {
       measured = null;
       if (current) opened = new Set(r?.work.length ? ['work.0'] : []);
@@ -905,7 +1016,8 @@ ${area('pubs', SECTIONS.pubs, { help: 'One on each line.', rows: 3 })}`;
     current = r ?? null;
     document.body.dataset.view = view;
     for (const v of ['home', 'build', 'saved', 'phrases']) $(`v-${v}`).hidden = v !== view;
-    if (view !== 'build') $('form').innerHTML = $('paper').innerHTML = $('steps').innerHTML = '';
+    if (view !== 'build')
+      $('form').innerHTML = $('paper').innerHTML = $('steps').innerHTML = $('docs').innerHTML = '';
     if (view !== 'home') $('peek').innerHTML = $('start').innerHTML = '';
     for (const a of document.querySelectorAll('header nav a[href^="./#"]'))
       if (a.hash === `#${view === 'build' ? 'home' : view}`)
@@ -913,15 +1025,15 @@ ${area('pubs', SECTIONS.pubs, { help: 'One on each line.', rows: 3 })}`;
       else a.removeAttribute('aria-current');
 
     if (view === 'build') {
-      step = Math.min(STEPS.length, Math.max(1, Number(n) || 1));
+      step = Math.min(steps().length, Math.max(1, Number(n) || 1));
       const real = path && get(path.replace(/\.bullets\.\d+$/, '.bullets')) !== undefined;
       if (path) opened.add(path.split('.').slice(0, 2).join('.'));
       drawBuild();
-      document.title = `${STEPS[step - 1][0]}, ${r.name} | Public Health Resume Studio`;
+      document.title = `${steps()[step - 1][0]}, ${mode === 'letter' ? 'cover letter, ' : ''}${r.name} | Public Health Resume Studio`;
       if (path && (real || path === 'work' || path === 'skills')) {
         focusOn($(fid(path)) ? fid(path) : `add-${path}`);
         // Leave the address without the field, so choosing the same link again still works.
-        history.replaceState(null, '', `#build/${r.id}/${step}`);
+        history.replaceState(null, '', `#${mode}/${r.id}/${step}`);
         return;
       }
     } else {

@@ -1,4 +1,4 @@
-// Exports resumes in every style to samples/ so the files can be checked:
+// Exports resumes and cover letters in every style to samples/ so the files can be checked:
 //   npm run samples && scripts/check-pdf.sh
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { Docx, EXAMPLES, PHOTO, Pdf, ROLES, Resume, fonts } from './content.mjs';
@@ -43,6 +43,16 @@ const samples = {
 };
 for (const [id, ex] of Object.entries(EXAMPLES)) samples[id] = ex;
 samples.photo = { ...EXAMPLES.nurse, photo: PHOTO };
+samples.letter = { ...EXAMPLES.nurse, photo: PHOTO };
+samples['letter-blank'] = {};
+samples['letter-long'] = {
+  ...samples.stress,
+  letter: {
+    ...EXAMPLES.nurse.letter,
+    job: 'Senior Coordinator for Immunization, Outbreak Response and School Partnerships across Counties',
+    proof: Array(9).fill(EXAMPLES.nurse.letter.proof).join('\n'),
+  },
+};
 
 const styles = Object.keys(Resume.STYLES);
 const colors = Object.keys(Resume.COLORS);
@@ -57,8 +67,9 @@ for (const [id, raw] of Object.entries(samples))
       size: Resume.SIZES[i % 3],
     });
     // Atkinson Hyperlegible has no Vietnamese letters, so the long name uses another typeface.
-    if (id === 'stress' && Resume.STYLES[style].font === 'clear') resume.font = 'public';
-    const doc = Resume.build(resume);
+    if (['stress', 'letter-long'].includes(id) && Resume.STYLES[style].font === 'clear')
+      resume.font = 'public';
+    const doc = id.startsWith('letter') ? Resume.letter(resume) : Resume.build(resume);
     const { blob, missing, pages } = await Pdf.make(doc, fonts[doc.look.font]);
     if (missing.length) throw new Error(`${id}: the PDF font has no ${missing.join(' ')}`);
     writeFileSync(new URL(`${id}-${style}.pdf`, out), Buffer.from(await blob.arrayBuffer()));

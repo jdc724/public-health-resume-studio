@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0 (2027-01-02)
+
+- Cover letters that match each resume, as PDF, Word or plain text. You can also write a letter without a resume.
+- Openings, reasons and closings to adapt, plus a line for each of the 11 kinds of jobs
+- Resume points turned into sentences for the letter
+- Letter checks for blanks, length, missing employer name and text copied from the resume
+- Example cover letters for both example resumes
+
 ## 1.2.0 (2027-01-01)
 
 - Photos, with zoom and position controls that work from the keyboard. They have a text description in the PDF and Word files.

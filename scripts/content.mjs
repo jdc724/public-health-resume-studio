@@ -16,8 +16,8 @@ const context = {
   URL,
   atob,
 };
-export const { ROLES, PHRASES, CREDS, TERMS, SRC, EXAMPLES, Resume, Docx, Pdf } = vm.runInNewContext(
-  `${source}\n;({ ROLES, PHRASES, CREDS, TERMS, SRC, EXAMPLES, Resume, Docx, Pdf })`,
+export const { ROLES, PHRASES, CREDS, TERMS, SRC, EXAMPLES, LETTERS, Resume, Docx, Pdf } = vm.runInNewContext(
+  `${source}\n;({ ROLES, PHRASES, CREDS, TERMS, SRC, EXAMPLES, LETTERS, Resume, Docx, Pdf })`,
   context,
 );
 
